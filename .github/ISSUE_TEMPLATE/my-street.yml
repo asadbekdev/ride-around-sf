@@ -1,0 +1,28 @@
+name: Something on my street is wrong or missing
+description: No code needed. A corner and one sentence are enough.
+labels: [neighborhood]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where is it?
+      description: A corner or the name of a place. Please don't say where you live.
+      placeholder: Valencia and 20th, the house on the north-east corner
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong, and how is it really?
+      placeholder: It is white in the game. It is dark blue, with a red door and round windows on top.
+    validations: { required: true }
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures (if you have some)
+      description: Your own photos only, please, without faces or number plates. Nothing from Google Maps or Street View, their terms don't allow it. A picture from the game helps too.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to fix it yourself?
+      options:
+        - label: Yes, I'll try (docs/your-building.md shows how)

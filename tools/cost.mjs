@@ -13,7 +13,7 @@ const A = {}; for (let i = 2; i < process.argv.length; i++) if (process.argv[i].
 export const SIX = { castro: '37.7618,-122.4350,350', alamo: '37.7762,-122.4328,90', downtown: '37.7936,-122.4000', park: '37.7700,-122.4700', hyde: '37.8030,-122.4192,355', shore: '37.7955,-122.3937' };
 const [w, h, dpr] = (A.size ?? '1440x810').split('x').map(Number); process.env.NOHMR = '1'; let server, base = A.url; const here = new URL('..', import.meta.url).pathname, root = A.root ?? here;
 if (!base) { server = await createServer({ root, configFile: new URL('../vite.config.ts', import.meta.url).pathname, logLevel: 'error', server: { port: 5200 + Math.floor(Math.random() * 700), hmr: false, watch: null, fs: { allow: [here, realpathSync(root)] } } }); await server.listen(); base = server.resolvedUrls.local[0]; }
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--headless=new', '--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--js-flags=--expose-gc'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--headless=new', '--enable-unsafe-webgpu', '--enable-webgpu-developer-features', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--ignore-gpu-blocklist', '--mute-audio', '--js-flags=--expose-gc'] });
 
 /** Runs in the page before anything else: listens in on WebGPU. */
 function spy() {

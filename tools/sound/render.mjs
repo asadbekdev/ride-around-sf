@@ -1,7 +1,7 @@
 /** Renders sound scenes offline in the real game: node tools/sound/render.mjs downtown:14 climb foghorn:20:city  (scene:seconds:solo own|city|dry) → shots/sound/r/<scene>[-solo].wav, then levels and a sheet of spectrograms. */
 import { chromium } from 'playwright'; import { mkdirSync, writeFileSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; import { createServer } from 'vite';
 const list = process.argv.slice(2).filter(a => !a.startsWith('--')), dir = 'shots/sound/r', files = []; mkdirSync(dir, { recursive: true }); process.env.NOHMR = '1'; const server = await createServer({ root: new URL('../..', import.meta.url).pathname, logLevel: 'error', server: { port: 6100 + Math.floor(Math.random() * 700), hmr: false, watch: null } }); await server.listen();
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--headless=new', '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio'] }); let bad = 0;
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--headless=new', '--enable-unsafe-webgpu', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--ignore-gpu-blocklist', '--mute-audio'] }); let bad = 0;
 try {
   const p = await b.newPage({ viewport: { width: 480, height: 270 } }); p.on('console', m => { if (['error', 'warning'].includes(m.type())) { console.log(`[${m.type()}]`, m.text().slice(0, 500)); if (m.type() === 'error') bad++; } }); p.on('pageerror', e => { bad++; console.log('[pageerror]', (e.stack ?? e.message).slice(0, 900)); });
   await p.goto(`${server.resolvedUrls.local[0]}?shot=1&only=sound&ll=37.79,-122.41,0`); await p.waitForFunction('window.scoot?.ready && window.scoot.sound', null, { timeout: 180000 });

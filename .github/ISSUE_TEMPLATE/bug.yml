@@ -1,0 +1,19 @@
+name: The game does not work
+description: It does not start, stutters, crashes, or you get stuck.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened?"
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes:
+      label: "Device and browser"
+      placeholder: "iPhone 15, Safari"
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes:
+      label: "Where in the city (if it matters)"

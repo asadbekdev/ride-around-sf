@@ -1,0 +1,21 @@
+name: Another city
+description: You want to bring your city into this, or are working on it.
+title: "City: "
+labels: [new city]
+body:
+  - type: input
+    id: city
+    attributes:
+      label: "Which city?"
+    validations: { required: true }
+  - type: textarea
+    id: data
+    attributes:
+      label: What open data does it have?
+      description: Building outlines with heights, a laser survey (lidar), street trees. Links help. Don't know? Leave it empty.
+  - type: dropdown
+    id: help
+    attributes:
+      label: What would you do?
+      options: [I would build it, I would help, I just want it]
+    validations: { required: true }

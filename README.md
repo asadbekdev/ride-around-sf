@@ -21,6 +21,17 @@ That is all: the finished city is in `public/`. It needs a browser with WebGPU o
 
 Keys: W go, A D steer, S or Space brake and then back up, Shift kick, drag to look, M map, Esc pause, G hold on to a cable car.
 
+## Make your neighborhood right
+
+You know your block better than any laser scan does.
+
+- **No code:** [say what is wrong or missing](https://github.com/asadbekdev/ride-around-sf/issues/new?template=my-street.yml) on a street you know.
+- **A little code:** one command turns any building in the city into a small file you can edit: `npm run building -- 37.75985,-122.42115 "Corner House"`. [How it works](docs/your-building.md).
+
+[![Before and after](docs/your-building.jpg)](docs/your-building.md)
+
+More in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## How it is built
 
 three.js (WebGPU, with WebGL 2 as fallback), TypeScript, Vite. No game engine.

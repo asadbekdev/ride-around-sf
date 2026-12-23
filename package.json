@@ -12,7 +12,8 @@
     "check": "tsc --noEmit",
     "preview": "vite preview",
     "shot": "node tools/shot.mjs",
-    "robot": "node tools/robot.mjs"
+    "robot": "node tools/robot.mjs",
+    "building": "node tools/building.mjs"
   },
   "dependencies": {
     "earcut": "^3.2.5",

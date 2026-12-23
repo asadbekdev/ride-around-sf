@@ -4,7 +4,7 @@
 import { chromium } from 'playwright'; import { readFileSync, mkdirSync } from 'node:fs'; import { dirname } from 'node:path'; import { execFileSync } from 'node:child_process'; import { createServer } from 'vite'; import { tmpdir } from 'node:os';
 const A = {}; for (let i = 3; i < process.argv.length; i += 2) A[process.argv[i].slice(2)] = process.argv[i + 1]; const list = JSON.parse(readFileSync(process.argv[2], 'utf8')), [w, h] = (A.size ?? '300x420').split('x').map(Number);
 process.env.NOHMR = '1'; const server = await createServer({ root: new URL('../..', import.meta.url).pathname, logLevel: 'error', server: { port: Number(A.port ?? 0) || 6100 + Math.floor(Math.random() * 90), hmr: false, watch: null } }); await server.listen(); const base = server.resolvedUrls.local[0];
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--headless=new', '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--headless=new', '--enable-unsafe-webgpu', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--ignore-gpu-blocklist', '--mute-audio'] });
 try {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }), seen = new Set(); p.on('console', m => { if (['error', 'warning'].includes(m.type()) && !seen.has(m.text())) { seen.add(m.text()); console.log(`[${m.type()}]`, m.text().slice(0, 500)); } }); p.on('pageerror', e => console.log('[pageerror]', (e.stack ?? e.message).slice(0, 900)));
   for (const s of list) {
