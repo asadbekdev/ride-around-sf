@@ -11,6 +11,8 @@ All in `src/features/sound/`, files in `public/sound/` (6.4 MB). `bytes.ts`: wha
 - `beds.ts` random stretches of a recording, 4 s crossfades. `murmur.ts` a crowd out of the recorded voices. `places.ts` reads the 64 m grid. `bake.ts` (with `street.ts`, `raw.ts`, `music.ts`, `shop.ts`) makes every synthetic sound in a worker.
 - `scenes.ts` scripted takes for offline rendering; its own chunk, players never load it.
 
+- `phone.ts` the phone (event `phone`: up, down, tick, tap, sent, no, buzz), made here. `mix.cabin(k)` how much the inside of a car shuts out the street (event `seated`, doors shut).
+
 **Events it listens to** (positions in metres; more fields are welcome)
 - `voice {x, z, kind, on, id, y?, woman?, who?}`: somebody begins (`on: true`) or ends (`false`) to make a noise. `kind`: `talk` `broom` `cart` (shopping cart) `crowd` `grill` `bells` (ice cream). The same `id` again moves it; with `who` (any object with `x`, `z`) it follows by itself. At most 48 at a time; the nearest are heard.
 - `doors {x, z, open}` bus or streetcar, `streetcar-bell {x, y, z, vx, vz}`, `cablecar-bell {x, z}`, `ring {x, z}` bicycle bell, `crunch {x, z, speed?}` glass under a wheel, `flutter {x, z, n?, kind?: 'gull'}`.

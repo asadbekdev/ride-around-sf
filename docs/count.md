@@ -23,6 +23,9 @@ Open Analytics (self-hosted, v0.8.0) shows how the game is used: https://analyti
 | `place_picked` each time, `pick:<place or kind>` | picked on the map | `kind`, `place` |
 | `map_search`, `search:<kind>` or `search:nothing` | an answer of the search was taken, or the map was left with nothing found | `found`, `kind` (address, corner, street, shop, spot, hood, place); never what was typed or which address |
 | `photo_taken` each time, `cable_car_held` | | |
+| `cab:called`, `cab:came`, `cab:got_in`, `cab:skipped`, `cab:arrived` | a driverless car, step by step (docs/cab.md); never where to | |
+| `cab:called_off`, `cab:got_out_early`, `cab:left_without` | the player changed his mind, or walked off | |
+| `cab:none`, `cab:never_came`, `cab:let_out` | no car could come, it did not find the way, or it could not get on: should stay rare | |
 | `hit:wall`, `hit:car` .. | ran into something | |
 | `walk:got_off`, `walk:took_another_scooter`, `walked:1_min` .. | on foot (event `foot`, `ctx.foot`) | |
 | `problem:stuck_loading_<part>`, `problem:slow_loading_<part>` | nothing new came for 20 s, or loading took 90 s in all, and "Try again" is offered; sent at once. The part: `code`, `card` (graphics), `index`, `graph`, `distance`, `<feature>_code`, `<feature>_start`, `<feature>_files`, `landing`; `many` for more than three | `parts` all it waited for, `after_s`, `engine` ("webgpu offered": not decided yet), `window`, `release`, `pressed`; `mb` of `of_mb` that had come, `kbit_s` how fast. Bytes that still trickle in count as something new (since release 49), so a slow line alone is no longer "stuck" |

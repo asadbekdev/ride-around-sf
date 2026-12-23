@@ -12,6 +12,8 @@ export interface Ctx {
   /** Put a promise here in init() to hold back `ready` until your textures/models are in. */ wait(p: Promise<any>): void;
   /** People to borrow, once `features/people` has loaded. */ guests?: Guests;
   /** The player off the scooter (docs/walk.md). */ foot?: Foot;
+  /** The taxi one can call (features/cab, docs/cab.md). */ cab?: { readonly inside: boolean; offer: string; line: number[]; turns: number; readonly car: { x: number; z: number } | null; state: string; use(): boolean; chosen(p: any, app?: string): void; view(): void };
+  /** The phone in the player's hand (features/phone, docs/phone.md). */ phone?: { readonly up: boolean };
   on(event: string, f: (v?: any) => void): void; emit(event: string, v?: any): void;
 }
 export interface Feature { name: string; init?(ctx: Ctx): void | Promise<void>; /** Called on the page when a tile's data has come (again when its lod changes). */ tile?(t: Tile, ctx: Ctx): TileView | void; /** Every drawn frame. */ frame?(dt: number, ctx: Ctx): void; /** Every fixed physics step (1/120 s), also in fast robot runs: keep it free of drawing. */ step?(dt: number, ctx: Ctx): void }

@@ -24,6 +24,7 @@ Read docs/HOW.md, docs/additions.md (Tone, budgets), docs/rider.md, docs/journey
 - **scooter** puts the scooter on its stand at `foot.scooter`, hides hands and body on foot, writes `foot.near`, turns a parked one into the own one on `mount`. The rider's body is seen until `mix` passes .3, then the walking figure.
 - **controls**: keys, hints, dial, touch, help in the pause; calls `foot.leave()`, `foot.mount()`; nobody else listens to E.
 - Everybody else goes on reading `ctx.ride`; who needs to know asks `ctx.foot?.on` (sound: no motor, no tyres; cable cars: no towing on foot; people: call out other lines).
+Being led: `foot.follow(f)` hands the walker to somebody (features/cab: to the door of a car), `foot.sit()`, `foot.rise(places, y, yaw)`; `foot.act` is `cab` meanwhile, `foot.seated` in the car.
 Hitting and hurting: nobody can be pushed over, punched or robbed. People step aside as they do for the scooter, cars stop.
 
 ## State of core (feet, working since 02:45; additions to the interface)

@@ -6,10 +6,12 @@ export interface Deeds { resume(): void; map(): void; photo(): void; camera(): v
 const KEYS: [string, [string, string][]][] = [
   ['On the scooter', [['W', 'go'], ['A D', 'steer'], ['S Space', 'brake, then back up'], ['Shift', 'kick, for the hills'], ['E', 'get off'], ['C', 'step back or in'], ['R', 'back on the road'], ['B', 'bell']]],
   ['On foot', [['W A S D', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['E', 'ride the scooter beside you'], ['C', 'step back or in'], ['R', 'back on the pavement']]],
+  ['Phone and cars', [['T', 'take out the phone, put it away'], ['↑ ↓', 'go through it'], ['Enter', 'tap'], ['E', 'get into the car, get out'], ['Space', 'skip the ride'], ['C', 'look from outside']]],
   ['Always', [['Mouse', 'look around, after a click'], ['M', 'map'], ['F', 'photograph'], ['P Esc', 'pause']]]];
 const THUMBS: [string, [string, string][]][] = [
   ['On the scooter', [['Left thumb', 'steers'], ['Right thumb', 'goes, brakes, backs up and kicks'], ['Off', 'get off and walk']]],
   ['On foot', [['Left thumb', 'walks, tilted far it runs'], ['Jump', 'over what is in the way'], ['Ride', 'lights up beside a scooter']]],
+  ['Phone and cars', [['The phone on top', 'calls a car'], ['Get in', 'lights up beside it'], ['Skip', 'and you are there']]],
   ['Always', [['One finger', 'anywhere else looks around'], ['The round map', 'opens the big one']]]];
 export class Pause {
   root = el('div', 'j-pause'); private main = el('div', 'j-panel'); private thanks = el('div', 'j-panel j-thanks'); private help = el('div', 'j-panel j-help'); private word = el('h2'); private on!: HTMLButtonElement; private road!: HTMLButtonElement; private how!: HTMLButtonElement; private count = el('p', 'j-count'); private hour!: HTMLInputElement; private hourSaid = el('output'); private cam!: HTMLButtonElement; private picture = () => {}; open = false; private filled = false;

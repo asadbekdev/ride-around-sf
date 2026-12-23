@@ -7,6 +7,7 @@
 
 ## The player on foot: `player.ts`, `public/people/player.bin`
 - One figure of its own, not of the `Herd`; wears the rider's clothes and pictures (public/rider). Watches `ctx.foot` by itself: seen from `mix` .3 on, in the eyes view only its shadow, faded when the camera is nearer than .78 m to the body. A picture: `choose` + `make` (a pose out of the recordings, pace by the real speed), `smooth` + `trim` (no jerk between two movements), `plant` + `leg` (a foot on the ground stays there, tilted as the ground is), `stand` (hips, lean), `head` (looks to `foot.look`), `write` (bones). `UP`, `stride`, `left` repeat numbers of core/foot.ts: change both.
+- With the phone out (`ctx.phone.up`) `hold()` lifts the right arm and `iphone.ts` puts an iPhone 18 Pro into the hand (1,589 triangles, made in code; docs/phone.md).
 - Others, while `mix` > .5 (`walker` in `crowd.ts`): nobody jumps or shouts, they step aside, now and then somebody stops and waves (`greet`).
 - Look closely: `node tools/people/player.mjs list.json` makes strips of pictures with a clock turned by hand; `.player.slid`, `.state` of the feature.
 

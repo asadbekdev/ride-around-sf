@@ -26,7 +26,7 @@ See [Another city](README.md#another-city) in the README, and [tell us](https://
 ## What fits in
 
 - **Your own work, or openly licensed** (CC0, CC BY, public domain, OFL, MIT). Not from Google Maps, Street View, Google Earth or Apple Maps: their terms don't allow it. Your own photos are the best source. Add what you used to `public/credits.json`.
-- **No logos.** Real shop names are fine, in our own plain lettering: no logos, brand colours or brand lettering, and no names of single people. They come from OpenStreetMap and Overture Maps. The scooter has no name.
+- **No logos.** Real shop names are fine, in our own plain lettering: no logos, brand colours or brand lettering, and no names of single people. They come from OpenStreetMap and Overture Maps. The scooter has no name. One exception: the driverless taxis look as they do in the real city, name and logo included ([why](docs/cab.md)). Please add no others without asking in an issue first.
 - **No real people**, no names of residents, nothing about who lives where.
 - **With respect.** These are people's neighborhoods. Show what is there, plainly, as part of the city and never as a joke.
 

@@ -52,6 +52,7 @@ p = Image.new('RGB', (1024, 512), (228, 228, 224)); d = ImageDraw.Draw(p); d.rou
 pts = [(330 + 380 * u, 78 + 26 * np.sin(u * 21) * np.exp(-((u - .45) * 1.6) ** 2)) for u in t]; d.line(pts, fill=(196, 34, 40), width=15, joint='curve'); d.line([(316, 120), (724, 108)], fill=(196, 34, 40), width=7)
 for q in ((90, 70), (934, 70), (90, 442), (934, 442)): d.ellipse((q[0]-14, q[1]-14, q[0]+14, q[1]+14), fill=(110, 110, 112))
 rgb[gy + 768:gy + 896, gx:gx + 256] = np.asarray(p.resize((256, 128), Image.LANCZOS), np.float32); info['_plate'] = [gx / W, (gy + 768) / H, 256 / W, 128 / H]; info['_glyph'] = [gx / W, gy / H, 64 / W, 128 / H]
+import marks; marks.draw(rgb, paint); info.update({k: [x / W, y / H, w / W, h / H] for k, (x, y, w, h) in marks.CELLS.items()})      # lettering of the driverless taxi
 Image.fromarray(np.dstack([np.clip(rgb, 0, 255), 128 + 127 * paint]).round().astype(np.uint8), 'RGBA').save(f'{OUT}/atlas.png'); json.dump(info, open(f'{OUT}/cells.json', 'w')); print(info['_sw'])
 open(f'{OUT}/small.rgba', 'wb').write(np.dstack([np.asarray(Image.fromarray(np.clip(rgb, 0, 255).round().astype(np.uint8)).resize((1024, 512), Image.BOX)), np.asarray(Image.fromarray((255 * paint).round().astype(np.uint8)).resize((1024, 512), Image.BOX))]).tobytes())
 os.makedirs(f'{R}/public/cars', exist_ok=True); os.system(f'cwebp -quiet -exact -q 82 -alpha_q 90 -m 6 {OUT}/atlas.png -o {R}/public/cars/atlas.webp'); print(os.path.getsize(f'{R}/public/cars/atlas.webp') / 1e6, 'MB')

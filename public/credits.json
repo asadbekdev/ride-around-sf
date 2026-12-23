@@ -1392,5 +1392,29 @@
   "url": "https://docs.overturemaps.org/attribution/",
   "licence": "CDLA Permissive 2.0, Apache 2.0",
   "changed": "used where the street map has no name or no shop, after a check that the business is still running"
+ },
+ {
+  "for": "cars",
+  "name": "Jaguar I-pace Concept",
+  "by": "David_Holiday",
+  "url": "https://sketchfab.com/3d-models/3ea106994ec9442eb4b72906026fa215",
+  "licence": "CC BY 4.0",
+  "changed": "body and seats of the driverless taxi: resized, sorted into our materials, one rear door cut free, simplified to four levels of detail; wheels, grilles, plates, lettering, screens and all sensors made new"
+ },
+ {
+  "for": "cars",
+  "name": "Waymo name and logo",
+  "by": "Waymo LLC",
+  "url": "https://waymo.com",
+  "licence": "trademarks of Waymo LLC, which has nothing to do with this game and does not endorse it",
+  "changed": "drawn anew after the cars in the streets of San Francisco"
+ },
+ {
+  "for": "phone",
+  "name": "iPhone 18 Pro",
+  "by": "Apple Inc.",
+  "url": "https://support.apple.com/en-us/148590",
+  "licence": "iPhone is a trademark of Apple Inc., which has nothing to do with this game and does not endorse it",
+  "changed": "our own drawing and model after the published measurements, without a logo"
  }
 ]

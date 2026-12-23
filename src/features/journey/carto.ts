@@ -42,6 +42,8 @@ export class Carto {
       const len = [0]; for (let k = 2; k < pts.length; k += 2) len.push(len[len.length - 1] + Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1])); out.push({ name: short(e.name), tier: t, pts, at: len, len: len[len.length - 1] }); }
     return out.filter(c => c.len > 60).sort((a, b) => b.tier - a.tier || b.len - a.len);
   }
+  /** The way of the car one has called: points x z x z .. as a blue line. */
+  way(g: CanvasRenderingContext2D, l: number[], X: (x: number) => number, Y: (z: number) => number, wide: number) { g.beginPath(); for (let k = 0; k < l.length; k += 2) if (k) g.lineTo(X(l[k]), Y(l[k + 1])); else g.moveTo(X(l[0]), Y(l[1])); g.lineJoin = g.lineCap = 'round'; g.strokeStyle = '#fffaf0'; g.lineWidth = wide + 3; g.stroke(); g.strokeStyle = '#1c6fd1'; g.lineWidth = wide; g.stroke(); }
   names(g: CanvasRenderingContext2D, v: View, taken: number[][] = []) {
     const { k, dpr } = v, sx = (x: number) => (x - v.x) * k + v.w / 2, sz = (z: number) => (z - v.z) * k + v.h / 2, free = (x: number, y: number, w: number, h: number) => { for (const b of taken) if (Math.abs(b[0] - x) < b[2] + w && Math.abs(b[1] - y) < b[3] + h) return false; taken.push([x, y, w, h]); return true; }; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     // neighborhoods first, streets around them

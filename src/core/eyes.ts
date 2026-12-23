@@ -3,16 +3,21 @@ import { Matrix4, Quaternion, Vector3 } from 'three'; import type { Ctx } from '
 const { abs, cos, exp, hypot, max, min, sin, sqrt, PI } = Math, clamp = (v: number, a: number, b: number) => min(max(v, a), b), wrap = (a: number) => Math.atan2(sin(a), cos(a)), smooth = (k: number) => { k = clamp(k, 0, 1); return k * k * k * (k * (k * 6 - 15) + 10); };
 /** Up and down as far as 80 degrees; radians for each point the mouse moves. */ const HIGH = 80 * PI / 180, TURN = .0034, TILT = .0028; /** Straight ahead on the scooter. */ const REST = -.19;
 /** The camera behind: how far, how far to the right, height of the neck it turns about. On foot, on the scooter. */ const FOOT = { far: 3.1, side: .42, neck: 1.52, rise: .1 }, RIDE = { far: 4.2, side: 0, neck: 1.35, rise: .07 }; type Rig = typeof FOOT;
+/** Behind a car one rides in. */ const TAIL = { far: 7.4, side: 0, neck: 1.75, rise: .16 };
+/** A seat in a car (features/cab): the car, where the eyes are, how it lies, whether one looks at it from outside. `at` brings it up to date. */
+export interface Seat { car: object; x: number; y: number; z: number; /** The ground under the car. */ gx: number; gy: number; gz: number; yaw: number; q: Quaternion; out: boolean; at(): void }
 /** Half the thickness of the camera: more than the corner of its near plane. */ const LENS = .17;
 /** Seconds. */ const AHEAD = [.1, .22]; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export class Eyes {
+  /** Set while one sits in a car; which way one looks there, against the car (clockwise), and up. */ seat: Seat | null = null; sy = 0; sp = -.04; private ease = 1; private sy0 = 0; private sp0 = 0; private gx = 0; private gy = 0; private gz = 0;
   yaw = 0; tilt = REST; private idle = 9; height = 1.68; back = -.16; third = false; private lx = 0; private q = new Quaternion(); private e = new Vector3(); private up = new Vector3(0, 1, 0);
   /** The view of this moment and the one it comes from. */ private p = new Vector3(); private o = new Quaternion(); private p0 = new Vector3(); private o0 = new Quaternion(); private k = 1; private span = .7; private view = ''; /** Turning straight ahead while stepping on, 0 .. 1, and from where. */ private turn = 1; private yaw0 = 0; private tilt0 = 0;
   private d = 3; private s = 0; private fy = 0; private fl = 0; private fx = 1e9; private fz = 0; private over = 0; private next = 0; private lastx = 0; private lastz = 0; private dip = 0; private bob = 0; private drift = 0;
   frame(dt: number, ctx: Ctx) {
-    const F = ctx.foot!, l = ctx.input.look, r = ctx.ride, c = ctx.camera, walks = F.on && F.act !== 'up', view = walks ? F.third ? 'behind' : 'eyes' : this.third ? 'chase' : 'ride';
+    const F = ctx.foot!, l = ctx.input.look, r = ctx.ride, c = ctx.camera, S = ctx.cameraman ? null : this.seat, walks = F.on && F.act !== 'up', view = S ? S.out ? 'tail' : 'seat' : walks ? F.third ? 'behind' : 'eyes' : this.third ? 'chase' : 'ride';
+    if (S) { this.car(dt, ctx, S, view, l); return; } if (this.view === 'seat' || this.view === 'tail') { this.view = walks ? 'eyes' : ''; this.o0.copy(c.quaternion); }
     if (view !== this.view) {
-      const was = this.view, foot = was === 'behind' || was === 'eyes'; this.view = view; this.turn = 1; if (was) { this.p0.copy(c.position); this.o0.copy(c.quaternion); this.k = 0; this.span = walks === foot ? .3 : .75; }
+      const was = this.view, foot = was === 'behind' || was === 'eyes'; this.view = view; this.turn = 1; if (was) { this.p0.copy(c.position); this.o0.copy(c.quaternion); this.k = 0; this.span = this.out ? .9 : walks === foot ? .3 : .75; this.out = false; }
       if (walks && !foot) { F.look.yaw = wrap(r.yaw + this.yaw + this.lx); F.look.pitch = clamp(this.tilt + r.pitch * .72, -HIGH, HIGH); this.yaw = this.lx = 0; this.tilt = REST; }
       // onto the scooter: from where he looked straight ahead, the short way round. Put down by somebody else (a trip by map): that one says where to look, and there is nothing to blend with
       else if (!walks && foot) { if (F.act === 'up') { this.yaw0 = wrap(F.look.yaw - r.yaw); this.tilt0 = F.look.pitch - r.pitch * .72; this.turn = 0; this.lx = 0; } else this.k = 1; }
@@ -29,6 +34,14 @@ export class Eyes {
     if (this.k < 1) { this.k = min(1, this.k + dt / this.span); if (hypot(this.p0.x - this.p.x, this.p0.z - this.p.z) > 6) this.k = 1; const w = smooth(this.k); this.p.lerpVectors(this.p0, this.p, w); if (this.turn >= 1 || this.k <= 0) this.o.slerpQuaternions(this.o0, this.o, w);
       if (view === 'behind') { const x = this.p.x - F.x, y = this.p.y - F.y - 1.5, z = this.p.z - F.z, l = hypot(x, y, z); if (l > .05) { const q = sweep(F.x, F.y + 1.5, F.z, x / l, y / l, z / l, l, LENS); if (q < l) this.p.set(F.x + x * q / l, F.y + 1.5 + y * q / l, F.z + z * q / l); } } } c.position.copy(this.p); c.quaternion.copy(this.o);
   }
+  /** Got out just now: a longer way for the camera. */ private out = false;
+  /** In a car: through the passenger's eyes, bound to the seat, or from behind it. The mouse turns the head. */
+  private car(dt: number, ctx: Ctx, S: Seat, view: string, l: { x: number; y: number }) {
+    const F = ctx.foot!, c = ctx.camera; S.at(); if (view !== this.view) { const was = this.view; this.view = view; this.k = 0; this.p0.copy(c.position); this.o0.copy(c.quaternion); this.span = was === 'seat' || was === 'tail' ? .55 : 1; if (was !== 'seat' && was !== 'tail') { this.sy0 = wrap(F.look.yaw - S.yaw); this.sp0 = F.look.pitch; this.ease = 0; } this.d = -1; } else { this.p0.x += S.gx - this.gx; this.p0.y += S.gy - this.gy; this.p0.z += S.gz - this.gz; } this.gx = S.gx; this.gy = S.gy; this.gz = S.gz;
+    if (this.ease < 1) { this.ease = min(1, this.ease + dt / 1.7); this.sy0 += l.x * TURN; this.sp0 -= l.y * TILT; const w = 1 - smooth(this.ease); this.sy = this.sy0 * w; this.sp = -.04 + (this.sp0 + .04) * w; } else if (l.x || l.y) { this.sy = wrap(this.sy + l.x * TURN); this.sp = clamp(this.sp - l.y * TILT, -1.2, 1.2); this.idle = 0; } else this.idle += dt; l.x = l.y = 0; F.look.yaw = wrap(S.yaw + this.sy); F.look.pitch = this.sp; this.out = true;
+    if (S.out) this.behind(dt, ctx, S.gx, S.gy, S.gz, F.look.yaw, clamp(this.sp - .1, -1.2, .5), TAIL, S.car); else { this.p.set(S.x, S.y, S.z); this.o.copy(S.q).multiply(this.q.setFromAxisAngle(this.up, PI - this.sy)).multiply(this.q.setFromAxisAngle(this.e.set(1, 0, 0), this.sp)); }
+    if (this.k < 1) { this.k = min(1, this.k + dt / this.span); if (hypot(this.p0.x - this.p.x, this.p0.z - this.p.z) > 14) this.k = 1; const w = smooth(this.k); this.p.lerpVectors(this.p0, this.p, w); this.o.slerpQuaternions(this.o0, this.o, w); } c.position.copy(this.p); c.quaternion.copy(this.o);
+  }
   private aim(yaw: number, pitch: number) { this.e.set(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)); this.o.setFromRotationMatrix(M.lookAt(O, this.e, this.up)); }
   private rider(dt: number, ctx: Ctx) {
     const r = ctx.ride; if (this.turn >= 1) this.yaw = clamp(this.yaw, -2.7, 2.7); if (this.idle > 1.6 && abs(r.speed) > 1) { const k = min(1, dt * 1.8); this.yaw *= 1 - k; this.tilt += (REST - this.tilt) * k; }
@@ -44,8 +57,8 @@ export class Eyes {
   }
   /** Height of the soles without the jolts: kerbs and steps are climbed softly. */
   private ground(dt: number, x: number, y: number, z: number) { if (hypot(x - this.fx, z - this.fz) > 2 || abs(y - this.fy) > 2.5) { this.fy = y; this.d = -1; } this.fx = x; this.fz = z; this.fy += (y - this.fy) * (1 - exp(-dt * 13)); }
-  private behind(dt: number, ctx: Ctx, x: number, y: number, z: number, yaw: number, pitch: number, R: Rig) {
-    this.ground(dt, x, y, z); const s = sin(yaw), c = -cos(yaw), fresh = this.d < 0; look(ctx, x, z, this.fy, R.far + 1);
+  private behind(dt: number, ctx: Ctx, x: number, y: number, z: number, yaw: number, pitch: number, R: Rig, own: object | null = null) {
+    this.ground(dt, x, y, z); const s = sin(yaw), c = -cos(yaw), fresh = this.d < 0; look(ctx, x, z, this.fy, R.far + 1, own);
     // how high it swings: above the shoulder looking ahead, over the head looking down, near the ground looking up
     const e = pitch < 0 ? min(R.rise - pitch, R.rise - pitch * .25 + .5) : R.rise - .54 * (1 - exp(-pitch * 1.5)), long = R.far * (1 - .3 * clamp((e - .35) / .8, 0, 1)), ce = cos(e), se = sin(e), Y = this.fy + R.neck;
     const vx = (x - this.lastx) / max(dt, 1e-3), vz = (z - this.lastz) / max(dt, 1e-3), v = hypot(vx, vz), goes = !fresh && v > .3 && v < 20; if (dt) { this.lastx = x; this.lastz = z; }
@@ -67,14 +80,14 @@ const M = new Matrix4(), O = new Vector3();
 /** What stands around the walker, looked up once a picture: lines with a thickness and round things. ax az bx bz thickness top; x z radius top. */
 const L = new Float64Array(6 * 512), C = new Float64Array(4 * 256), P = new Float64Array(4 * 64); let nl = 0, nc = 0, np = 0;
 const TALL: Record<string, number> = { car: ROOF, streetcar: 3.4, cablecar: 3.3, tent: 1.5, cart: 1.2, cafe: 1.2 };
-function look(ctx: Ctx, x: number, z: number, y: number, far: number) {
+function look(ctx: Ctx, x: number, z: number, y: number, far: number, own: object | null = null) {
   const W = ctx.world, B = 8; nl = nc = np = 0; if (y > W.height(x, z) + 2.2 && W.ground(x, z, y + .3).deck) { /* up on a bridge: what stands below is not in the way */ } else for (let i = Math.floor((x - far - 1) / B); i <= Math.floor((x + far + 1) / B); i++) for (let j = Math.floor((z - far - 1) / B); j <= Math.floor((z + far + 1) / B); j++) {
     const key = (i + 4096) * 8192 + j + 4096; for (const s of W['nearSlots'](i, j)) {
       const l = s.cells.get(key), g = s.seg; if (l) for (const k of l) { if (nl >= 512) break; const f = s.fat[k]; if (f < 0) continue; const o = nl * 6, ax = L[o] = g[k * 4], az = L[o + 1] = g[k * 4 + 1], bx = L[o + 2] = g[k * 4 + 2], bz = L[o + 3] = g[k * 4 + 3]; if (min(ax, bx) > x + far + f || max(ax, bx) < x - far - f || min(az, bz) > z + far + f || max(az, bz) < z - far - f) continue; L[o + 4] = f; L[o + 5] = s.who[k] < 0 ? 1e9 : W.height((ax + bx) / 2, (az + bz) / 2) + ROOF; nl++; }
       const c = s.rcell.get(key); if (c) for (const k of c) { const q = s.round[k]; if (q.kind !== 'tree' || q.r < .2 || np >= 64 || abs(q.x - x) > far + 1 || abs(q.z - z) > far + 1) continue; const o = np++ * 4; P[o] = q.x; P[o + 1] = q.z; P[o + 2] = q.r; P[o + 3] = 1; }
     }
   }
-  for (const q of W.moving) { if (abs(q.x - x) > far + 2 || abs(q.z - z) > far + 2 || q.r < .2) continue; if (q.y !== undefined && abs(q.y - y) > 3.5) continue; if (q.kind === 'person' || q.kind === 'bicycle' || q.kind === 'scooter') { if (np < 64) { const o = np++ * 4; P[o] = q.x; P[o + 1] = q.z; P[o + 2] = q.r; P[o + 3] = 0; } continue; } const t = TALL[q.kind]; if (!t || nc >= 256) continue; const o = nc++ * 4; C[o] = q.x; C[o + 1] = q.z; C[o + 2] = q.r; C[o + 3] = W.height(q.x, q.z) + (q.kind === 'car' && ((q.ref as any)?.len ?? 0) > 6 ? 3.1 : t); }
+  for (const q of W.moving) { if (abs(q.x - x) > far + 2 || abs(q.z - z) > far + 2 || q.r < .2 || own && q.ref === own) continue; if (q.y !== undefined && abs(q.y - y) > 3.5) continue; if (q.kind === 'person' || q.kind === 'bicycle' || q.kind === 'scooter') { if (np < 64) { const o = np++ * 4; P[o] = q.x; P[o + 1] = q.z; P[o + 2] = q.r; P[o + 3] = 0; } continue; } const t = TALL[q.kind]; if (!t || nc >= 256) continue; const o = nc++ * 4; C[o] = q.x; C[o + 1] = q.z; C[o + 2] = q.r; C[o + 3] = W.height(q.x, q.z) + (q.kind === 'car' && ((q.ref as any)?.len ?? 0) > 6 ? 3.1 : t); }
 }
 /** Way into and out of a circle, measured along the ray: IN and OUT. */ let IN = 0, OUT = 0;
 function round(px: number, pz: number, ux: number, uz: number, R: number) { const a = ux * ux + uz * uz, b = px * ux + pz * uz, c = px * px + pz * pz - R * R; IN = OUT = 1e9; if (a < 1e-9) return false; const q = b * b - a * c; if (q <= 0) return false; const w = sqrt(q); IN = (-b - w) / a; OUT = (-b + w) / a; return OUT > 0; }

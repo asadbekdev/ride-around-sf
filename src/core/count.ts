@@ -36,7 +36,7 @@ export function counting(ctx: Ctx) {
   setInterval(() => {
     const now = performance.now(), dt = Math.min(2, (now - last) / 1000), v = Math.abs(ctx.ride.speed), d = ctx.ride.odo - odo; last = now; odo = ctx.ride.odo; if (((window as any).scoot?.error ?? 0) > 0) once('problem:broken_part', { stage });
     if (!begun || ctx.paused || ctx.cameraman || document.hidden) return; if (c.eyes && c.eyes.third !== third) once('use:camera'); if (v < .5) return;
-    if (foot()) { walked += dt; if (walked >= MINUTES[stroll] * 60) count(`walked:${MINUTES[stroll++]}_min`); } else {
+    if (c.cab?.inside) { /* neither rides nor walks */ } else if (foot()) { walked += dt; if (walked >= MINUTES[stroll] * 60) count(`walked:${MINUTES[stroll++]}_min`); } else {
       ridden += dt; if (d > 0 && d < 60) way += d; top = Math.max(top, v); if (ridden >= MINUTES[minute] * 60) count(`rode:${MINUTES[minute++]}_min`, { quality: ctx.quality }); if (way >= MILES[mile] * MILE) count(`rode:${MILES[mile++]}_mi`, { minutes: tenth(ridden / 60) });
     }
     const a = hood(); if (a !== area) { area = a; here = 0; } here += dt; if (a && here >= STAY && !areas.has(a)) { areas.add(a); count(`area:${plain(a)}`, { nth: areas.size }); }

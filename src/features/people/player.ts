@@ -1,6 +1,6 @@
 /** The player off the scooter: one figure of its own, not of the crowd. Wears what the rider wears (tools/people/player_fit.py) and goes the way `ctx.foot` goes.
  *  A picture is made in five steps: a pose out of the recordings; soft joints between two kinds of movement; feet that stay where they are put; hips and lean; bones. See docs/people.md. */
-import * as THREE from 'three/webgpu'; import * as TSL from 'three/tsl'; import type { Ctx } from '../../core/types'; import type { Foot } from '../../core/foot'; import { loadPacked, type Packed } from '../../core/pack'; import { WATER } from '../../core/tile'; import { maps, mesh, onlyShadow, painted, rig, skinned, surface } from '../rider/stuff';
+import * as THREE from 'three/webgpu'; import * as TSL from 'three/tsl'; import type { Ctx } from '../../core/types'; import type { Foot } from '../../core/foot'; import { loadPacked, type Packed } from '../../core/pack'; import { WATER } from '../../core/tile'; import { maps, mesh, onlyShadow, painted, rig, skinned, surface } from '../rider/stuff'; import { Handy } from './iphone';
 const { uniform, interleavedGradientNoise, screenCoordinate, attribute } = TSL as any, V = THREE.Vector3, Q = THREE.Quaternion, M4 = THREE.Matrix4; type Vec = THREE.Vector3; type Quat = THREE.Quaternion;
 const { abs, atan2, cos, exp, hypot, max, min, sin, sqrt, PI } = Math, clamp = (v: number, a: number, b: number) => min(max(v, a), b), wrap = (a: number) => atan2(sin(a), cos(a)), sm = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, near = (k: number, dt: number) => 1 - exp(-k * dt);
 const X = new V(1, 0, 0), Y = new V(0, 1, 0), AHEAD = new V(0, 0, -1), ONE = new Q();
@@ -163,13 +163,13 @@ export class Player {
   }
   // ---- everything together
   frame(dt: number) {
-    if (!this.ready) return; const f = this.ctx.foot, cam = this.ctx.camera, fp = !!f && !f.third && !this.ctx.cameraman, show = !!f && f.mix >= .3; if (!show || !f) { if (this.live) { this.live = false; this.group.visible = false; this.state = ''; } return; }
+    if (!this.ready) return; const f = this.ctx.foot, cam = this.ctx.camera, fp = !!f && !f.third && !this.ctx.cameraman, show = !!f && f.mix >= .3 && !(f.seated && f.fade <= .02); if (!show || !f) { if (this.live) { this.live = false; this.group.visible = false; this.state = ''; } return; }
     if (!this.live) this.enter(f); let dx = f.x - this.x, dz = f.z - this.z; if (hypot(dx, dz) > 1.6) { this.enter(f); dx = dz = 0; }
     if (dt > 0) {
-      const went = hypot(dx, dz), glide = f.act === 'off' && f.mix < .64 || f.act === 'up', v0 = this.v; this.x = f.x; this.y = this.floor(f); this.z = f.z; const dyaw = wrap(f.yaw - this.yaw); this.yaw = f.yaw; this.vx += (dx / dt - this.vx) * near(20, dt); this.vz += (dz / dt - this.vz) * near(20, dt); this.v += ((glide ? 0 : f.speed) - this.v) * near(16, dt); this.choose(f, dt); this.make(f, dt, glide ? 0 : went); this.smooth(dt); this.trim(f, dt, (this.v - v0) / dt, dyaw / dt); this.fk(); this.plant(f, dt); this.stand(f, dt); this.fk(SPINE); this.head(f, dt); this.fk(SPINE); this.leg(0, dt); this.leg(1, dt); this.write(dt);
+      const went = hypot(dx, dz), glide = f.act === 'off' && f.mix < .64 || f.act === 'up', v0 = this.v; this.x = f.x; this.y = this.floor(f); this.z = f.z; const dyaw = wrap(f.yaw - this.yaw); this.yaw = f.yaw; this.vx += (dx / dt - this.vx) * near(20, dt); this.vz += (dz / dt - this.vz) * near(20, dt); this.v += ((glide ? 0 : f.speed) - this.v) * near(16, dt); this.choose(f, dt); this.make(f, dt, glide ? 0 : went); this.smooth(dt); this.trim(f, dt, (this.v - v0) / dt, dyaw / dt); this.fk(); this.plant(f, dt); this.stand(f, dt); this.fk(SPINE); this.head(f, dt); this.fk(SPINE); this.hold(f, dt); this.leg(0, dt); this.leg(1, dt); this.write(dt);
     }
     // a camera that comes too close looks through it, not into it
-    const g = this.group; g.position.set(this.x, this.y, this.z); g.rotation.set(0, -this.yaw, 0); g.visible = true; const H = this.world(t1, this.P[HEAD]), h = this.world(t2, this.P[PELVIS]), c = cam.position, k = clamp(((c.x - h.x) * (H.x - h.x) + (c.y - h.y) * (H.y - h.y) + (c.z - h.z) * (H.z - h.z)) / max(.01, H.distanceToSquared(h)), 0, 1.15), d = hypot(c.x - h.x - (H.x - h.x) * k, c.y - h.y - (H.y - h.y) * k, c.z - h.z - (H.z - h.z) * k); this.there.value = sm(.36, .78, d); const there = !fp && this.there.value > .01; for (const o of this.seen) o.visible = there; g.updateMatrixWorld(true);
+    const g = this.group; g.position.set(this.x, this.y, this.z); g.rotation.set(0, -this.yaw, 0); g.visible = true; const H = this.world(t1, this.P[HEAD]), h = this.world(t2, this.P[PELVIS]), c = cam.position, k = clamp(((c.x - h.x) * (H.x - h.x) + (c.y - h.y) * (H.y - h.y) + (c.z - h.z) * (H.z - h.z)) / max(.01, H.distanceToSquared(h)), 0, 1.15), d = hypot(c.x - h.x - (H.x - h.x) * k, c.y - h.y - (H.y - h.y) * k, c.z - h.z - (H.z - h.z) * k); this.there.value = sm(.36, .78, d) * (f.seated ? f.fade : 1); const there = !fp && this.there.value > .01; for (const o of this.seen) o.visible = there; if (this.handy) this.handy.group.visible = there && this.there.value > .6 && this.tel > .3; g.updateMatrixWorld(true);
   }
   /** While it steps off, core/foot.ts lifts the whole man a little; here the feet do that. */ private floor(f: Foot) { return f.act === 'off' && f.mix < .66 ? min(f.y, this.ctx.world.ground(f.x, f.z, f.y + .1).y) : f.y; }
   /** Comes into the picture: just as the rider was last seen, or standing. */
@@ -193,6 +193,21 @@ export class Player {
     this.curl += ((v > 2.3 || air ? .62 : this.state === 'up' ? .05 : .22) - this.curl) * near(5, dt); const b = this.wind * sin(this.breath += dt * (2.2 + 1.6 * this.wind)) * .035; if (this.wind > .02) { this.L[SPINE1].premultiply(q1.setFromAxisAngle(X, b)); for (const k of [CLAV, CLAV + SIDE]) this.L[k].premultiply(q1.setFromAxisAngle(t1.set(0, 0, 1), (k === CLAV ? -1 : 1) * b * .8)); }
   }
   private breath = 0;
+  // ---- the phone (features/phone)
+  private handy: Handy | null = null; /** 0: the arm does what it always does; 1: it holds the phone up. */ private tel = 0;
+  /** The right hand brings the phone up before the chest, the screen to the face; the legs go on walking. */
+  private hold(f: Foot, dt: number) {
+    const ph = (this.ctx as any).phone, up = !!ph?.up && f.on && !f.act && this.state !== 'air' && this.v < 3; this.tel = clamp(this.tel + (up ? dt * 2.7 : -dt * 3.4), 0, 1); if (!this.tel) return; const k = sm(0, 1, this.tel), { J, L, P, R, parent } = this, U = UARM + SIDE, A = FARM + SIDE, H = HAND + SIDE, first = this.id.thumb1R;
+    if (!this.handy) { this.handy = new Handy(); this.group.add(this.handy.group); const d = new V().subVectors(J[first + 6], J[H]), thumb = new V().subVectors(J[first + 3], J[first + 12]); this.palm = frame(new Q(), d, thumb.cross(d)).invert(); } const T = this.handy; T.app.value += ((ph?.now ? 1 : 0) - T.app.value) * near(14, dt);
+    // shoulder, elbow, wrist: the elbow stays low and close to the body
+    const chest = q4.copy(R[SPINE2]), S = P[U], wrist = t1.set(-.075, -.225, -.285).applyQuaternion(chest).add(S), v = t2.subVectors(wrist, S), a = J[U].distanceTo(J[A]), c = J[A].distanceTo(J[H]), l = min(v.length(), (a + c) * .99); v.normalize(); const t = (a * a - c * c + l * l) / (2 * l), h = sqrt(max(0, a * a - t * t)), pole = t3.set(.5, -1, .3).applyQuaternion(chest); pole.addScaledVector(v, -pole.dot(v)).normalize(); const elbow = t4.copy(S).addScaledVector(v, t).addScaledVector(pole, h);
+    const aim = (b: number, to: Vec, from: Vec) => { const now = t5.copy(J[b + 1]).sub(J[b]).applyQuaternion(R[b]).normalize(); q1.setFromUnitVectors(now, t6.subVectors(to, from).normalize()).multiply(R[b]); L[b].slerp(q2.copy(R[parent[b]]).invert().multiply(q1), k); R[b].multiplyQuaternions(R[parent[b]], L[b]); P[b + 1].copy(J[b + 1]).sub(J[b]).applyQuaternion(R[b]).add(P[b]); }; aim(U, elbow, S); aim(A, wrist, P[A]);
+    // fingers behind the phone, the thumb up along its right edge, the palm to the face
+    const d = t1.set(-.55, .75, -.3).normalize().applyQuaternion(chest), n = t2.set(-.12, .5, .86).applyQuaternion(chest); n.addScaledVector(d, -n.dot(d)).normalize(); L[H].slerp(q1.copy(R[A]).invert().multiply(frame(q2, d, n).multiply(this.palm)), k); R[H].multiplyQuaternions(R[A], L[H]);
+    // and the phone where the palm is now
+    q1.copy(R[H]).multiply(q2.copy(this.palm).invert()); d.set(1, 0, 0).applyQuaternion(q1); const side = t3.set(0, -1, 0).applyQuaternion(q1); n.set(0, 0, 1).applyQuaternion(q1); const long = t4.copy(d).multiplyScalar(.766).addScaledVector(side, .643), wide = t5.crossVectors(long, n), at = t6.copy(P[H]).addScaledVector(d, .088).addScaledVector(n, .02).addScaledVector(long, .028); T.group.matrix.makeBasis(wide, long, n).setPosition(at); T.group.matrixWorldNeedsUpdate = true;
+  }
+  private palm = new Q();
   /** Hips: as low as the lower foot asks for, and leaning. */
   private stand(f: Foot, dt: number) {
     const s = this.state, P = this.P, hip = this.hip, up = s === 'up', feet = this.feet, far = (this.l1 + this.l2) * .996, c = cos(this.yaw), n = sin(this.yaw);
@@ -206,7 +221,7 @@ export class Player {
   private nod = 0;
   /** Head and chest turn to where one looks; not when that is behind the back. */
   private head(f: Foot, dt: number) {
-    const rel = wrap(f.look.yaw - this.yaw), own = this.clip && this.state === 'stand' ? .3 : 1; this.care += (own * (f.act === 'up' ? 0 : 1) * (1 - sm(1.75, 2.5, abs(rel))) - this.care) * near(4, dt); this.lookY += (clamp(rel, -1.25, 1.25) * this.care - this.lookY) * near(9, dt); this.lookP += (clamp(f.look.pitch + .06, -.85, .8) * this.care - this.lookP) * near(9, dt);
+    const rel = wrap(f.look.yaw - this.yaw), own = this.clip && this.state === 'stand' ? .3 : 1; this.care += (own * (f.act === 'up' ? 0 : 1) * (1 - sm(1.75, 2.5, abs(rel))) - this.care) * near(4, dt); const read = this.tel * .85; /* eyes on the phone */ this.lookY += (clamp(rel, -1.25, 1.25) * this.care * (1 - read) + read * .06 - this.lookY) * near(9, dt); this.lookP += (clamp(f.look.pitch + .06, -.85, .8) * this.care * (1 - read) - read * .52 - this.lookP) * near(9, dt);
     const { L, R, parent } = this, bow = clamp((-.05 - Math.asin(clamp(t1.copy(AHEAD).applyQuaternion(R[HEAD]).y, -1, 1))) * (own < 1 ? .2 : .75), -.3, .45), by = (b: number, y: number, p: number, n = 0) => { q1.setFromAxisAngle(Y, -this.lookY * y).multiply(q2.setFromAxisAngle(X, this.lookP * p + this.nod * n)); const up = q4.copy(R[parent[b]]); L[b].premultiply(up).premultiply(q1).premultiply(up.invert()); R[b].multiplyQuaternions(R[parent[b]], L[b]); }; by(SPINE1, .12, .06); by(SPINE2, .16, .10); this.nod += (bow - this.nod) * near(10, dt); by(NECK, .28, .30, .4); by(HEAD, .44, .50, .6);
     // the head keeps itself level when the body leans (ahead: `nod`)
     if (abs(this.leanZ) > .004) { const up = q4.copy(R[parent[NECK]]); L[NECK].premultiply(up).premultiply(q1.setFromAxisAngle(t1.set(0, 0, 1), this.leanZ * .6)).premultiply(up.invert()); }
@@ -219,7 +234,7 @@ export class Player {
     ['L', 'R'].forEach((s, i) => {
       const o = i * SIDE, half = (n: string, a: number, b: number, at: number) => put(id[n + s], q1.copy(R[a]).slerp(R[b], .5), P[at]); half('shoulder', CLAV + o, UARM + o, UARM + o); half('elbow', UARM + o, FARM + o, FARM + o); half('hip', PELVIS, THIGH + o, THIGH + o); half('knee', THIGH + o, SHIN + o, SHIN + o);
       const ax = t2.copy(J[HAND + o]).sub(J[FARM + o]).normalize(), q = q1.copy(R[FARM + o]).invert().multiply(R[HAND + o]), tw = wrap(2 * atan2(q.x * ax.x + q.y * ax.y + q.z * ax.z, q.w)); put(id['farmB' + s], q2.setFromAxisAngle(ax, tw * .5).premultiply(R[FARM + o]), P[FARM + o]); put(id['farmC' + s], q2.setFromAxisAngle(ax, tw).premultiply(R[FARM + o]), P[FARM + o]);
-      const first = id['thumb1' + s]; for (let g = 0; g < 5; g++) { q3.copy(R[HAND + o]); t3.copy(P[HAND + o]); let j = J[HAND + o]; for (let k = 0; k < 3; k++) { const b = first + g * 3 + k; t3.add(t4.copy(J[b]).sub(j).applyQuaternion(q3)); q3.multiply(q1.copy(ONE).slerp(this.fist[i][g * 3 + k], g ? this.curl : this.curl * .6)); put(b, q3, t3); j = J[b]; } }
+      const first = id['thumb1' + s]; for (let g = 0; g < 5; g++) { q3.copy(R[HAND + o]); t3.copy(P[HAND + o]); let j = J[HAND + o]; for (let k = 0; k < 3; k++) { const b = first + g * 3 + k; t3.add(t4.copy(J[b]).sub(j).applyQuaternion(q3)); q3.multiply(q1.copy(ONE).slerp(this.fist[i][g * 3 + k], (g ? this.curl : this.curl * .6) * (1 - i * this.tel) + i * this.tel * (g ? .34 : .2))); put(b, q3, t3); j = J[b]; } }
     });
   }
 }

@@ -3,10 +3,16 @@ import sizes from './sizes.json';
 export interface Kind { id: string; len: number; wide: number; high: number; front: number; rear: number; track: number; r: number; /** Share at the kerb, share in traffic. */ kerb: number; road: number; /** Which list of colours. */ coat: 'mixed' | 'old' | 'work' | 'own' | 'coach';
   /** Middles of the doors for passengers, metres ahead of the car's own middle, front door first; all on its right side (the kerb), at x = -wide / 2. [] = none that open. A stop is served well when doors[0] stands at the sign. */ doors: number[]; /** Height of the floor one steps up to, metres. */ floor: number }
 const SHARE: Record<string, [number, number, Kind['coat']]> = { hatch: [12, 9, 'mixed'], hybrid: [18, 19, 'mixed'], electric: [9, 11, 'mixed'], cuv: [14, 13, 'mixed'], suv: [7, 8, 'mixed'], wagon: [3.4, 1.5, 'old'], pickup: [6.5, 6, 'mixed'], minivan: [7, 6, 'mixed'], van: [2.8, 5, 'work'], truck: [.5, 2.4, 'work'], taxi: [.4, 3.6, 'own'], sedan: [6.4, 4.5, 'old'], fit: [10, 8, 'mixed'], bus: [0, 0, 'own'], robo: [0, 0, 'own'], coach: [0, 0, 'coach'] };
-const DOORS: Record<string, [number[], number]> = { bus: [[4.47, -1.74], .36], coach: [[5.46], .40] };
+const DOORS: Record<string, [number[], number]> = { bus: [[4.47, -1.74], .36], coach: [[5.46], .40], robo: [[-.68], .36] };
 export const KINDS: Kind[] = sizes.map(s => ({ ...s, kerb: SHARE[s.id][0], road: SHARE[s.id][1], coat: SHARE[s.id][2], doors: DOORS[s.id]?.[0] ?? [], floor: DOORS[s.id]?.[1] ?? 0 }));
 /** ROBO: taxi without a driver, COACH: tech shuttle; -1 while the body is not there. Both have share 0 in the lists above, so that no old seed changes: ask roboShare / roboKerb, and send coaches by hand. */
 const which = (id: string) => KINDS.findIndex(k => k.id === id); export const BUS = which('bus'), TAXI = which('taxi'), ROBO = which('robo'), COACH = which('coach');
+/** Lamp bit of ROBO beside those in paint.ts: the band of its dome shows the rider's letters. */
+export const HAIL = 128;
+/** Another lamp bit of ROBO: nobody sits in it. Some of these taxis carry a passenger on the back left; set this for one the player has called or rides in (HAIL hides the passenger too). */
+export const EMPTY = 256;
+/** Riding in ROBO, in the car's own axes (x to its left, y up, z ahead; the kerb side is -x). seat: eyes of the passenger at the back right; door: where one stands beside the rear right door [x, z]; hinge: its front edge [x, z]; swing: how far it opens, radians, at doors = 1. */
+export const CAB = { seat: [-.33, 1.24, -.95] as const, door: [-1.52, -1.12] as const, hinge: [-.905, -.172] as const, swing: 1.134 };
 /** For traffic: how many of the moving cars at this place are driverless taxis (0..1): one in twelve in the eastern half, fewer towards the ocean, none in the far south-west. Draw a number of its own for it, before or after onRoad(). */
 export const roboShare = (x: number, z: number) => { const w = Math.min(1, Math.max(0, (x + 4200) / 4200)), s = Math.min(1, Math.max(0, (7200 - z) / 1600)); return (.02 + .064 * w * w) * s; };
 /** The same for the kerb: about one parked car in 140 in the east. */

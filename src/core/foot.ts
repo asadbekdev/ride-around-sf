@@ -19,7 +19,8 @@ export class Foot {
   /** Where the camera looks: yaw as above, pitch up is positive. */ look = { yaw: 0, pitch: 0 }; /** Camera behind the back (true) or in the eyes. */ third = true;
   /** The scooter left behind, on its stand; while one steps on, the one that is being taken (it may be wheeled out a little). Null: it is under the rider, at ctx.ride. */ scooter: Spot | null = null;
   /** The scooter one could take now (own or a parked shared one, standing or lying), or null. features/rider writes it. */ near: (Spot & { own: boolean; lying: boolean }) | null = null;
-  /** What goes by itself just now: braking before stepping off, stepping off, walking up to a scooter, stepping onto it, or finding a way out. */ act: '' | 'brake' | 'off' | 'to' | 'up' | 'out' = '';
+  /** What goes by itself just now: braking before stepping off, stepping off, walking up to a scooter, stepping onto it, or finding a way out. */ act: '' | 'brake' | 'off' | 'to' | 'up' | 'out' | 'cab' = '';
+  /** Act 'cab' (features/cab): somebody else leads him, step by step, to the door of a car; seated: he sits in it and is not to be seen, and the car carries him. */ led: ((dt: number) => void) | null = null; seated = false; /** How much of him is still to be seen while he slips into the seat, 1 .. 0. */ fade = 1;
   /** Seconds without getting anywhere, and what is in the way: 'wall', 'car', 'person', 'water', 'step', 'steep' .. or ''. */ stuck = 0; blocked = ''; /** Somebody has put the player down elsewhere: no soft blend of the camera. eyes.ts takes it back. */ cut = false;
   private vx = 0; private vz = 0; private turn = 0; /** Seconds in this act. */ private at = 0; private a: Spot = { x: 0, y: 0, z: 0, yaw: 0 }; private b: Spot = { x: 0, y: 0, z: 0, yaw: 0 }; private own = true; private roll = 0; private mine = false;
   /** Height of the ground under him, and of that he last stood on; in the air; the jump key was down; seconds since it went down, since the ground was left. */ private gy = 0; private hi = 0; private up = false; private held = false; private asked = 9; private off = 0; private tick = 0; private side = 0; private apart = 9; /** Where he was when he last got on. */ private ax = 0; private az = 0; /** The same for a small pocket: seconds within 1.1 m of a spot. */ private bx = 0; private bz = 0; private long = 0; private goal = { yaw: 0, far: 0, ghost: false };
@@ -37,17 +38,17 @@ export class Foot {
   }
   /** Take the scooter in `near`; false if there is none. */
   mount(): boolean {
-    if (!this.on || this.act === 'to' || this.act === 'up') return false; const o = this.scooter, n = this.near ?? (o && hypot(o.x - this.x, o.z - this.z) < 1.8 ? o : null); if (!n) return false;
+    if (!this.on || this.act === 'to' || this.act === 'up' || this.act === 'cab') return false; const o = this.scooter, n = this.near ?? (o && hypot(o.x - this.x, o.z - this.z) < 1.8 ? o : null); if (!n) return false;
     const a = this.a; a.x = n.x; a.y = n.y; a.z = n.z; a.yaw = n.yaw; this.own = this.near ? this.near.own : true; this.act = 'to'; this.at = 0; this.mix = 1; return true;
   }
   /** The walk is over: somebody has put the player onto a scooter (ride.put). */
   end() {
-    if (this.mine) return; this.cut = true; if (!this.on && !this.act && !this.mix) return; const was = this.on && this.act !== 'up'; this.on = this.up = false; this.act = ''; this.mix = 0; this.scooter = null; this.vx = this.vz = this.vy = this.speed = this.stuck = this.turn = 0; this.set('stand'); this.ctx.input.rest = false; if (was) this.ctx.emit('foot', { on: false });
+    if (this.mine) return; this.cut = true; if (!this.on && !this.act && !this.mix) return; const was = this.on && this.act !== 'up'; this.on = this.up = this.seated = false; this.act = ''; this.mix = 0; this.scooter = null; this.led = null; this.vx = this.vz = this.vy = this.speed = this.stuck = this.turn = 0; this.set('stand'); this.ctx.input.rest = false; if (was) this.ctx.emit('foot', { on: false });
   }
   /** One step of the clock. True while the player is on foot and the scooter has nothing to do. */
   step(dt: number): boolean {
     const r = this.ctx.ride; if (!this.on) { if (this.act === 'brake') { this.at += dt; if (abs(r.speed) < SLOW || this.at > 6) { if (!this.down()) { if (abs(r.speed) > .1 && this.at < 6) { this.act = 'brake'; this.ctx.input.rest = true; } else this.ctx.emit('noroom'); } } } if (this.mix > 0 && !this.on) { this.mix = max(0, this.mix - dt / T); this.x = r.x; this.y = r.y; this.z = r.z; this.yaw = r.yaw; this.speed = 0; } return this.on; }
-    this.at += dt; this.t += dt; const x = this.x, z = this.z; if (this.act === 'off') this.stepOff(dt); else if (this.act === 'up') this.stepOn(); else if (this.act === 'to') this.reach(dt); else if (this.act === 'out') this.leaveHole(dt); else this.walk(dt, this.ctx.input.walk());
+    if (this.act === 'cab' && this.seated) return true; this.at += dt; this.t += dt; const x = this.x, z = this.z; if (this.act === 'cab') this.led?.(dt); else if (this.act === 'off') this.stepOff(dt); else if (this.act === 'up') this.stepOn(); else if (this.act === 'to') this.reach(dt); else if (this.act === 'out') this.leaveHole(dt); else this.walk(dt, this.ctx.input.walk());
     const far = hypot(this.x - x, this.z - z); if (far < 1) this.stride(far, dt); if (!this.on || this.act === 'up') return true; r.x = this.x; r.y = this.y; r.z = this.z; r.yaw = this.yaw; r.speed = this.speed; r.cls = this.cls; r.deck = this.deck; r.grade = this.grade; r.pitch = r.lean = r.bounce = r.bump = 0; return true;
   }
   private stepOff(dt: number) {
@@ -79,6 +80,18 @@ export class Foot {
   private stride(far: number, dt: number) {
     this.speed += (far / dt - this.speed) * min(1, dt * 18); if (this.up) return; this.odo += far; const was = this.phase, v = this.speed; if (v < .12) { this.phase = this.phase < .25 || this.phase > .75 ? 0 : .5; return; } this.phase = (was + far / (2 * pace(v))) % 1;
     const left = was > this.phase, right = was < .5 && this.phase >= .5; if (left || right) { FALL.x = this.x; FALL.z = this.z; FALL.cls = this.cls; FALL.run = v > 2.6; FALL.left = left; this.ctx.emit('step', FALL); }
+  }
+  // ---- into a car and out of it (features/cab)
+  /** From now on `lead` moves him. False: he is busy. */
+  follow(lead: (dt: number) => void): boolean { if (!this.on || this.act || this.mix < 1 || this.up) return false; this.act = 'cab'; this.at = this.stuck = 0; this.seated = false; this.led = lead; return true; }
+  /** One step towards a place, for whoever leads him. Metres that are left. */
+  toward(dt: number, x: number, z: number, v: number) { const dx = x - this.x, dz = z - this.z, d = hypot(dx, dz) || 1e-6; this.steer(dt, dx / d, dz / d, min(v, .4 + d * 3)); return hypot(x - this.x, z - this.z); }
+  /** Stands still and turns, for whoever leads him. */
+  turnTo(dt: number, yaw: number) { this.steer(dt, 0, 0, 0); this.yaw = wrap(this.yaw + wrap(yaw - this.yaw) * min(1, dt * 7)); }
+  sit() { this.seated = true; this.fade = 1; this.vx = this.vz = this.vy = this.speed = this.turn = 0; this.up = false; this.set('stand'); }
+  /** Gets out: the first of these places where one can stand; else the nearest pavement. */
+  rise(places: { x: number; z: number }[], y: number, yaw: number) {
+    this.led = null; this.act = ''; this.seated = false; for (const p of places) { if (!this.clear(p.x, p.z, y, 1.2)) continue; const g = this.ctx.world.ground(p.x, p.z, y); this.place(p.x, g.y, p.z, yaw, g.cls, g.deck); return; } const q = places[0]; this.place(q.x, y, q.z, yaw); this.rescue(true); this.yaw = wrap(yaw);
   }
   // ---- walking
   /** Can one stand here? */
@@ -149,12 +162,13 @@ export class Foot {
     g.far -= hypot(this.x - x, this.z - z); if (g.far <= 0) { this.act = ''; this.stuck = 0; this.ax = this.x; this.az = this.z; } else if (this.at > 3.5) { this.act = ''; this.rescue(); }
   }
   /** Back onto the nearest pavement. */
-  rescue() {
-    if (!this.on || this.act === 'up') return; const G2 = this.ctx.graph, W = this.ctx.world, seen = new Set<number>(), list: { d: number; x: number; z: number; y: number; yaw: number }[] = [];
+  rescue(quiet = false) {
+    if (!this.on || this.act === 'up' || this.act === 'cab') return; const G2 = this.ctx.graph, W = this.ctx.world, seen = new Set<number>(), list: { d: number; x: number; z: number; y: number; yaw: number }[] = [];
     for (let r = 0; r < 5 && list.length < 12; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r) continue; for (const k of G2.around(this.x + i * 64, this.z + j * 64)) { const e = G2.edges[k]; if (seen.has(k)) continue; seen.add(k); if (e.tunnel || e.walk < .8) continue; const q = G2.on(e, this.x, this.z); for (const o of [0, 3, -3, 8, -8, 16, -16, 30, -30]) { const s = q.s + o; if (s < 0 || s > e.len) continue; const p = G2.along(e, s); for (const h of [1, -1]) { const w = ((h > 0 ? e.wr : e.wl) + min(e.walk * .5, 1.6)) * h, x = p.x - p.dz * w, z = p.z + p.dx * w; list.push({ d: hypot(x - this.x, z - this.z), x, z, y: e.bridge ? G2.level(e, s) + .3 : 1e9, yaw: atan2(p.dx, -p.dz) }); } } } }
-    list.sort((a, b) => a.d - b.d); for (const p of list) { if (!W.slot(p.x, p.z)?.data) continue; const g = W.ground(p.x, p.z, p.y < 1e8 ? p.y : W.height(p.x, p.z) + .4); if (!g.deck && g.cls !== WALK && g.cls !== PATH && g.cls !== PLAZA || !this.clear(p.x, p.z, g.y)) continue; let n = 0; for (let k = 0; k < 8; k++) if (this.way(p.x, p.z, k * PI / 4, 1.2, g.y) > 1) n++; if (n < 3) continue; this.stand(p.x, g.y, p.z, cos(p.yaw - this.look.yaw) < 0 ? p.yaw + PI : p.yaw, g.cls, g.deck); return; }
-    const p = this.ctx.ride['berth'](this.x, this.z, this.yaw); if (p) { const g = W.ground(p.x, p.z, p.y); this.stand(p.x, g.y, p.z, p.yaw, g.cls, g.deck); }
+    list.sort((a, b) => a.d - b.d); for (const p of list) { if (!W.slot(p.x, p.z)?.data) continue; const g = W.ground(p.x, p.z, p.y < 1e8 ? p.y : W.height(p.x, p.z) + .4); if (!g.deck && g.cls !== WALK && g.cls !== PATH && g.cls !== PLAZA || !this.clear(p.x, p.z, g.y)) continue; let n = 0; for (let k = 0; k < 8; k++) if (this.way(p.x, p.z, k * PI / 4, 1.2, g.y) > 1) n++; if (n < 3) continue; this.stand(p.x, g.y, p.z, cos(p.yaw - this.look.yaw) < 0 ? p.yaw + PI : p.yaw, g.cls, g.deck, quiet); return; }
+    const p = this.ctx.ride['berth'](this.x, this.z, this.yaw); if (p) { const g = W.ground(p.x, p.z, p.y); this.stand(p.x, g.y, p.z, p.yaw, g.cls, g.deck, quiet); }
   }
   /** Stands him somewhere else. */
-  stand(x: number, y: number, z: number, yaw: number, cls = 0, deck = false) { this.x = this.ax = x; this.z = this.az = z; this.y = this.gy = this.hi = y; this.yaw = wrap(yaw); this.vx = this.vz = this.vy = this.stuck = this.speed = this.turn = this.grade = 0; this.up = false; this.act = ''; this.mix = 1; this.cls = cls; this.deck = deck; this.set('stand'); this.ctx.emit('rescue', { x, z, foot: true }); }
+  stand(x: number, y: number, z: number, yaw: number, cls = 0, deck = false, quiet = false) { this.place(x, y, z, yaw, cls, deck); if (!quiet) this.ctx.emit('rescue', { x, z, foot: true }); }
+  private place(x: number, y: number, z: number, yaw: number, cls = 0, deck = false) { this.x = this.ax = x; this.z = this.az = z; this.y = this.gy = this.hi = y; this.yaw = wrap(yaw); this.vx = this.vz = this.vy = this.stuck = this.speed = this.turn = this.grade = 0; this.up = false; this.act = ''; this.mix = 1; this.cls = cls; this.deck = deck; this.set('stand'); }
 }

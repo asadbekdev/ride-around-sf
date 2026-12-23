@@ -1,4 +1,4 @@
-"""Bodies of our own, built from nothing: `robo` (driverless taxi: a plain white electric crossover with sensors) and `coach` (tech shuttle). make.py asks for them by spec['own'].
+"""Bodies of our own, built from nothing: `coach` (tech shuttle) and `bus`; `robo` (the driverless taxi) stands in waymo.py. make.py asks for them by spec['own'].
 A cage of a few dozen points is rounded off by subdivision; panels, windows, lamps and gaps are cut into the skin along outlines drawn from the side, the front or above. Axes: x left, y up, z forward, metres.
 To look at one alone: Blender -b --python tools/cars/own.py -- robo shots/fleet"""
 import bpy, bmesh, math, sys, os
@@ -125,7 +125,7 @@ def tube(pts, r, mat, n=6):
             a, b = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n; q = [c(f, a), c(g, a), c(g, b), c(f, b)]
             for t in ((0, 1, 2), (0, 2, 3)): e = [q[j] for j in t]; e = e if np.cross(e[1][0] - e[0][0], e[2][0] - e[0][0]) @ e[0][1] > 0 else e[::-1]; P.append([x[0] for x in e]); N.append([x[1] for x in e]); M.append(NAMES.index(mat))
     return np.array(P), np.array(N), np.array(M)
-# ------------------------------------------------------------------ the crossover
+# ------------------------------------------------------------------ parts for all
 def shell(cols, front, rear):
     """Cage: cols = rings from front to back, each 9 points from the sill over the side to the middle of the roof; front, rear = 4 x 4 points between the corner and the middle of each end."""
     V, Q, id_ = [], [], {}
@@ -141,58 +141,7 @@ def shell(cols, front, rear):
         for i in range(4):
             for j in range(4): q = [v(G[i][j]), v(G[i][j + 1]), v(G[i + 1][j + 1]), v(G[i + 1][j])]; Q.append(q[::-1] if sg > 0 else q)
     return V, Q
-AX, REAR, RW = 1.49, -1.45, .365
-def robo_skin():
-    S = lambda z, x0=.89, x1=.93, x2=.925, x3=.935, y3=.80: [(x0, .2, z), (x1, .34, z), (x2, .55, z), (x3, y3, z)]
-    C = [
-        [(.60, .2, 2.12), (.70, .34, 2.13), (.75, .52, 2.11), (.76, .69, 2.06), (.735, .80, 2.01), (.66, .845, 2.04), (.45, .87, 2.12), (.22, .88, 2.17), (0, .885, 2.19)],
-        [(.84, .2, 1.9), (.90, .34, 1.9), (.92, .53, 1.88), (.915, .73, 1.85), (.875, .87, 1.80), (.77, .925, 1.83), (.50, .945, 1.90), (.25, .955, 1.95), (0, .96, 1.97)],
-        S(1.49, .90, .94, .95, .945, .79) + [(.905, .945, 1.49), (.81, .985, 1.49), (.52, 1.0, 1.49), (.26, 1.01, 1.5), (0, 1.015, 1.5)],
-        S(1.08) + [(.91, .97, 1.08), (.83, 1.015, 1.08), (.57, 1.035, 1.13), (.28, 1.045, 1.19), (0, 1.05, 1.21)],
-        S(.72) + [(.915, .99, .70), (.868, 1.035, .70), (.735, 1.065, .82), (.39, 1.08, 1.0), (0, 1.085, 1.06)],
-        S(.35) + [(.918, 1.0, .33), (.865, 1.05, .36), (.695, 1.31, .41), (.365, 1.35, .56), (0, 1.36, .61)],
-        S(-.05) + [(.918, 1.01, -.05), (.862, 1.06, -.05), (.635, 1.53, -.06), (.345, 1.605, .05), (0, 1.62, .10)],
-        S(-.48) + [(.918, 1.015, -.48), (.862, 1.066, -.48), (.625, 1.575, -.45), (.335, 1.648, -.42), (0, 1.662, -.42)],
-        S(-1.0) + [(.92, 1.02, -1.0), (.862, 1.075, -1.0), (.62, 1.565, -1.0), (.33, 1.638, -1.0), (0, 1.652, -1.0)],
-        S(-1.45, .90, .94, .95, .945, .81) + [(.925, 1.03, -1.45), (.86, 1.09, -1.45), (.605, 1.52, -1.48), (.325, 1.592, -1.5), (0, 1.605, -1.5)],
-        [(.88, .22, -1.82), (.92, .35, -1.83), (.925, .55, -1.83), (.92, .82, -1.82), (.892, 1.035, -1.82), (.83, 1.10, -1.82), (.58, 1.455, -1.86), (.32, 1.535, -1.92), (0, 1.55, -1.94)],
-        [(.84, .25, -2.06), (.89, .37, -2.09), (.89, .56, -2.09), (.88, .82, -2.07), (.845, 1.02, -2.04), (.775, 1.075, -2.05), (.61, 1.10, -2.12), (.33, 1.12, -2.19), (0, 1.125, -2.21)],
-        [(.64, .29, -2.21), (.72, .40, -2.27), (.745, .56, -2.27), (.745, .80, -2.23), (.73, .975, -2.19), (.65, 1.015, -2.20), (.46, 1.03, -2.24), (.24, 1.035, -2.27), (0, 1.035, -2.28)]]
-    F = [[(.50, .2, 2.20), (.33, .2, 2.24), (.16, .2, 2.26), (0, .2, 2.27)], [(.55, .34, 2.27), (.37, .34, 2.32), (.18, .34, 2.345), (0, .34, 2.35)], [(.56, .52, 2.25), (.37, .52, 2.31), (.18, .52, 2.34), (0, .52, 2.345)], [(.55, .70, 2.18), (.37, .71, 2.25), (.18, .715, 2.28), (0, .72, 2.29)]]
-    R = [[(.48, .30, -2.26), (.32, .30, -2.28), (.16, .30, -2.29), (0, .30, -2.29)], [(.52, .41, -2.33), (.34, .41, -2.355), (.17, .41, -2.365), (0, .41, -2.37)], [(.54, .57, -2.32), (.35, .57, -2.345), (.17, .57, -2.355), (0, .57, -2.36)], [(.54, .80, -2.27), (.35, .80, -2.295), (.17, .80, -2.305), (0, .80, -2.31)]]
-    V, Q = shell(C, F, R); find = {tuple(np.round(p, 5)): i for i, p in enumerate(V)}; id_ = lambda c, r: find[tuple(np.round(C[c][r], 5))]; cr = []
-    for c in range(1, 11): cr.append((id_(c, 4), id_(c + 1, 4), .35))            # shoulder
-    for c in range(4, 6): cr.append((id_(c, 6), id_(c + 1, 6), .25))           # pillar beside the windscreen
-    cr += [(id_(10, r), id_(10, r + 1), .55) for r in (6, 7)] + [(id_(4, r), id_(4, r + 1), .3) for r in (6, 7)]            # edge of the roof over the rear window; foot of the windscreen
-    def bend(x, y, z):      # wheels bulge the side, the doors are drawn in above the sill
-        s = 1 if x > 0 else -1; a = abs(x)
-        if a > .6 and y < 1.05:
-            f = 0
-            for zz in (AX, REAR): r = math.hypot(z - zz, y - RW); f = max(f, .022 * math.exp(-((r - .43) / .12) ** 2) * (1 if r > .43 else 1))
-            m = math.exp(-((z - .02) / .75) ** 4); f -= .02 * m * math.exp(-((y - .56) / .13) ** 2); a += f * min(1, (a - .6) / .25)
-        return s * a, y, z
-    return Skin(V, Q, cr, 3, bend)
 def arc(z, y, r, a0, a1, n=20): return [(z + math.cos(a) * r, y + math.sin(a) * r) for a in np.linspace(a0, a1, n)]
-def inward(soup, by, mat, box):
-    """The lining behind a skin: a copy a little further in that looks the other way."""
-    P, N, M = soup; c = P.mean(1); q = (c[:, 0] > box[0]) & (c[:, 0] < box[1]) & (c[:, 1] > box[2]) & (c[:, 1] < box[3]) & (c[:, 2] > box[4]) & (c[:, 2] < box[5]) & np.isin(M, [NAMES.index(k) for k in ('paint', 'gloss', 'plastic', 'gap')]); P, N = P[q] - N[q] * by, -N[q]; return P[:, ::-1], N[:, ::-1], np.full(q.sum(), NAMES.index(mat))
-def road_wheel(at, r, wide, sg, spokes=5, n=26):
-    """Tyre, rim and brake, outside towards sg * x."""
-    x, y, z = at; o = wide / 2; q = r * .73; T = lathe([(q * .98, -o * .92, 'tyre'), (r * .93, -o, 'tyre'), (r, -o * .72, 'tyre'), (r, o * .72, 'tyre'), (r * .93, o, 'tyre'), (q * 1.02, o * .94, 'tyre'), (q, o * .9, 'rim'), (q * .94, o * .84, 'rim'), (q * .92, o * .3, 'rimdark'), (q * .9, -o * .7, 'rimdark')], (0, 0, 0), 'x', n)
-    parts = [T, lathe([(0, o * .0, 'rimdark'), (q * .93, -o * .05, 'rimdark')], (0, 0, 0), 'x', 14), lathe([(0, o * .74, 'rim'), (.028, o * .74, 'rim'), (.034, o * .7, 'rimdark'), (.075, o * .66, 'rim'), (.085, o * .5, 'rim')], (0, 0, 0), 'x', 12)]
-    for k in range(spokes):
-        a = 2 * math.pi * k / spokes; c, s_ = math.cos(a), math.sin(a); P, N, M = [], [], []
-        def bar(w0, w1, r0, r1, x0, x1, d, mat):      # a flat bar that widens outwards
-            e = [(x0, r0, -w0), (x0, r0, w0), (x1, r1, w1), (x1, r1, -w1)]; b = [(px - d, py, pz * .8) for px, py, pz in e]; F = [e, [e[1], b[1], b[2], e[2]], [b[0], e[0], e[3], b[3]]]
-            for f in F:
-                f = np.array(f); n_ = np.cross(f[1] - f[0], f[2] - f[0]); n_ /= np.linalg.norm(n_); f = f if (n_[0] > .5 or n_ @ (f.mean(0) - np.array([0, (r0 + r1) / 2, 0])) > 0) else f[::-1]; n_ = np.cross(f[1] - f[0], f[2] - f[0]); n_ /= np.linalg.norm(n_)
-                for t in ((0, 1, 2), (0, 2, 3)): P.append(f[list(t)]); N.append(np.tile(n_, (3, 1))); M.append(NAMES.index(mat))
-        for off in (-.17, .17): bar(.013, .017, .05, q * .95, o * .68, o * .82, .03, 'rim')if off < 0 else None
-        P, N, M = np.array(P), np.array(N), np.array(M); R0 = lambda t: np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
-        for off in (-.17, .17): R = R0(a + off); parts.append((P @ R.T, N @ R.T, M))
-    P, N, M = join(*parts)
-    if sg < 0: P, N = (P * [-1, 1, 1])[:, ::-1], (N * [-1, 1, 1])[:, ::-1]
-    return P + [x, y, z], N, M
 def steering(at, tilt=.42, r=.18, mat='gap'):
     x, y, z = at; ring = [(x + math.cos(a) * r, y + math.sin(a) * r * math.cos(tilt), z + math.sin(a) * r * math.sin(tilt)) for a in np.linspace(0, 2 * math.pi, 15)]; return join(tube(ring, .014, mat, 5), tube([(x - r, y, z), (x + r, y, z)], .02, mat, 4), cushion((x - .06, y - .05, z - .03), (x + .06, y + .05, z + .02), mat, .02), tube([(x, y, z), (x, y - .14, z + .32)], .03, mat, 5))
 def seat(x, z, y=.42, w=.5, mat='cloth'):
@@ -200,69 +149,9 @@ def seat(x, z, y=.42, w=.5, mat='cloth'):
 def sitter(x, y, z, k=1.0):
     """Somebody who sits, as a dark shape behind the glass. y: seat."""
     return join(cushion((x - .2, y, z - .1), (x + .2, y + .55, z + .14), 'person', .09, 2, -.12), cushion((x - .09, y + .6, z - .1), (x + .09, y + .85, z + .1), 'skin', .07, 2), cushion((x - .1, y + .7, z - .14), (x + .1, y + .875, z + .05), 'person', .06, 1), cushion((x - .19, y + .02, z + .1), (x + .19, y + .18, z + .5), 'person', .06))
-def drum(at, r, h, mat='sensor'):
-    """What turns: a drum with a flat dark window on one side, a narrow one opposite and ribs, so that one sees it turn."""
-    x, y, z = at; a = 1.0; w = r * math.cos(a) ; body = lathe([(r, 0, 'dark'), (r, h, 'dark')], at, 'y', 14, arc=(a, 2 * math.pi - a)); c, s_ = r * math.cos(a), r * math.sin(a); q = [np.array([x + c, y, z - s_]), np.array([x + c, y, z + s_]), np.array([x + c, y + h, z + s_]), np.array([x + c, y + h, z - s_])]; P = np.array([[q[0], q[2], q[1]], [q[0], q[3], q[2]]]); N = np.tile([1., 0, 0], (2, 3, 1)); g = np.cross(P[0][1] - P[0][0], P[0][2] - P[0][0]); P = P if g[0] > 0 else P[:, ::-1]
-    parts = [body, (P, N, np.full(2, NAMES.index('lens')))]
-    for b in (2.2, 3.14, 4.08): dx, dz = math.cos(b), math.sin(b); parts.append(cushion((x + dx * r - r * .1, y + h * .06, z + dz * r - r * .1), (x + dx * r + r * .1, y + h * .94, z + dz * r + r * .1), 'white' if b == 3.14 else 'steel', 0))
-    return join(*parts)
 def robo():
-    s = robo_skin(); D, pi = 'side', math.pi; full = lambda n, *k: [(0, k[0]), *n, (0, k[1])]
-    # --- side: cladding, arches, windows, doors
-    s.cut(D, [(-2.5, .1), (2.5, .1), (2.5, .335), (-2.5, .335)], 'plastic')
-    for z in (AX, REAR): s.cut(D, [(z - .475, .1), *arc(z, RW, .475, pi, 0, 26), (z + .475, .1)], 'plastic'); s.drop(s.cut(D, [(z - .42, .05), *arc(z, RW, .42, pi, 0, 26), (z + .42, .05)]))
-    dlo = [(.70, 1.066), (-1.55, 1.118), (-1.70, 1.145), (-1.745, 1.19), (-1.62, 1.325), (-1.45, 1.418), (-1.2, 1.462), (-.8, 1.487), (-.4, 1.487), (-.12, 1.452), (.14, 1.368), (.42, 1.24)]
-    s.cut(D, dlo, 'gloss', ('paint',)); g = lambda y0, y1, a, b: None
-    ins = lambda pts, d: [tuple(np.array(p) + (np.mean(pts, 0) - p) / np.linalg.norm(np.mean(pts, 0) - p) * d) for p in pts]
-    top = lambda z: float(np.interp(z, [-1.745, -1.62, -1.45, -1.2, -.8, -.4, -.12, .14, .42, .70], [1.19, 1.325, 1.418, 1.462, 1.487, 1.487, 1.452, 1.368, 1.24, 1.066])) - .022; low = lambda z: float(np.interp(z, [-1.7, .70], [1.12, 1.066])) + .018
-    def pane(z0, z1, n=8): z = np.linspace(z0, z1, n); p = [(a, low(a)) for a in z] + [(a, top(a)) for a in z[::-1] if top(a) > low(a) + .004]; return p
-    s.cut(D, pane(-.40, .10), 'glass', ('gloss',)); s.cut(D, pane(.16, .58), 'glass', ('gloss',)); s.cut(D, pane(-1.16, -.50), 'glass', ('gloss',)); s.cut(D, pane(-1.64, -1.225), 'glass', ('gloss',))
-    s.cut(D, [(.10, low(.1)), (.16, low(.16)), (.16, top(.16)), (.10, top(.1))], 'gloss', ('gloss', 'glass'))
-    g_ = lambda *p: s.line(D, curve(p, 5), .007); g_((.60, 1.06), (.655, .97), (.70, .80), (.705, .60), (.69, .40), (.68, .335)); g_((-.445, 1.09), (-.45, .7), (-.44, .335)); g_((-1.18, 1.105), (-1.185, .98), (-1.10, .86), (-1.0, .72), (-.955, .55), (-.95, .335))
-    for z in (-.20, -.98): s.cut(D, [(z - .085, .915), (z - .075, .905), (z + .075, .905), (z + .085, .915), (z + .085, .938), (z + .075, .948), (z - .075, .948), (z - .085, .938)], 'gap', ('paint',)); s.cut(D, [(z - .08, .914), (z + .075, .914), (z + .075, .942), (z - .08, .942)], 'paint', ('gap',))
-    s.line(D, [(1.02, .80), (1.02, .92), (.86, .92), (.86, .80), (1.02, .80)], .005) if 1 else None
-    # --- ends
-    F, R = 'front', 'rear'; s.cut(F, [(0, .1), (.95, .1), (.95, .30), (.62, .30), (0, .30)], 'plastic', ('paint',), least=.3); s.cut(R, [(0, .1), (.95, .1), (.95, .47), (0, .47)], 'plastic', ('paint',), least=.25)
-    lamp = [(.455, .772), (.47, .745), (.62, .728), (.80, .735), (.875, .765), (.885, .80), (.84, .826), (.66, .822), (.50, .80)]; s.cut(F, lamp, 'sensor', ('paint',), least=.2)
-    s.cut(F, [(.50, .776), (.52, .756), (.655, .752), (.655, .79), (.52, .788)], 'head', ('sensor',), least=.1); s.cut(F, [(.675, .751), (.79, .757), (.79, .793), (.675, .791)], 'head', ('sensor',), least=.1); s.cut(F, [(.805, .755), (.862, .772), (.868, .795), (.805, .80)], 'blink', ('sensor',), least=.05); s.cut(F, [(.49, .797), (.66, .813), (.84, .815), (.84, .808), (.66, .804), (.49, .79)][::1], 'head', ('sensor',), least=.05)
-    s.push(s.cut(F, [(0, .345), (.40, .345), (.46, .37), (.43, .475), (.36, .50), (0, .505)], 'gap', ('paint',)), -.035, 'plastic'); s.push(s.cut(F, [(.60, .37), (.70, .39), (.72, .53), (.655, .545), (.60, .48)], 'gap', ('paint',), least=.1), -.03, 'plastic')
-    s.line(F, [(0, .655), (.46, .652), (.60, .66), (.74, .69)], .006)      # bonnet's front edge
-    s.cut(R, [(0, .915), (.60, .905), (.80, .885), (.90, .87), (.90, .95), (.60, .962), (0, .957)], 'sensor', ('paint',), least=.08); s.cut(R, [(0, .925), (.60, .917), (.80, .90), (.885, .89), (.885, .938), (.60, .95), (0, .945)], 'tail', ('sensor',), least=.05); s.cut(R, [(.59, .902), (.79, .888), (.79, .934), (.59, .949)], 'blink', ('sensor', 'tail'), least=.05); s.cut(R, [(.50, .52), (.68, .52), (.68, .55), (.50, .55)], 'back', ('paint',), least=.2)
-    s.line(R, curve([(0, .60), (.50, .60), (.60, .63), (.655, .74), (.675, .87)], 5), .007); s.line(R, [(.675, .96), (.66, 1.05), (.64, 1.10)], .007)
-    s.cut(R, [(0, 1.135), (.52, 1.125), (.60, 1.15), (.585, 1.24), (.50, 1.445), (.46, 1.47), (0, 1.50)], 'gloss', ('paint',), least=.2); s.cut(R, [(0, 1.165), (.50, 1.155), (.565, 1.175), (.55, 1.24), (.475, 1.425), (.44, 1.445), (0, 1.47)], 'glass', ('gloss',), least=.2)
-    # --- from above: windscreen, bonnet, roof
-    T = 'top'; ws = [(0, 1.055), (.30, 1.005), (.52, .915), (.665, .80), (.70, .73), (.655, .42), (.565, .10), (.53, .055), (.30, .10), (0, .125)]; s.cut(T, [(0, 1.13), (.36, 1.075), (.60, .965), (.74, .83), (.745, .77), (.70, .72), (0, .72)], 'plastic', ('paint',), least=.2); s.cut(T, ws, 'gloss', ('paint', 'plastic'), least=.2); s.cut(T, [(0, 1.02), (.29, .97), (.49, .885), (.63, .775), (.655, .70), (.615, .42), (.53, .14), (.50, .105), (.30, .135), (0, .165)], 'glass', ('gloss',), least=.2)
-    s.line(T, curve([(.75, .80), (.815, 1.05), (.82, 1.40), (.775, 1.70), (.70, 1.88), (.62, 1.985)], 5), .007)
-    body = s.soup(); parts = [(body, 0, 0)]; add = lambda q, w=0, i=0: parts.append((q, w, i)); both = lambda q: mirrored(*q)
-    # --- lining, floor, wheel houses
-    add(inward(body, .028, 'lining', (-1, 1, 1.0, 2, -2.1, .72)), 0, 1)
-    for z in (AX, REAR): add(both(lathe([(.445, -.36, 'gap'), (.445, .0, 'gap')], (.885, RW, z), 'x', 16, arc=(-math.pi / 2 - .1, math.pi / 2 + .1))), 0, 0); add(both(lathe([(0, 0, 'gap'), (.445, 0, 'gap')], (.53, RW, z), 'x', 14, arc=(-math.pi / 2 - .1, math.pi / 2 + .1))))
-    add(cushion((-.86, .17, REAR + .44), (.86, .24, AX - .44), 'gap', 0)); add(cushion((-.54, .2, AX - .5), (.54, .5, 2.0), 'gap', 0)); add(cushion((-.54, .22, -2.12), (.54, .5, REAR + .5), 'gap', 0))
-    add(join(cushion((-.80, .30, -1.9), (.80, .34, .75), 'dark', 0), both(cushion((.80, .3, -1.9), (.83, 1.045, .72), 'dark', 0)), cushion((-.78, .34, -2.02), (.78, 1.05, -1.62), 'dark', .02)), 0, 1)      # floor, doors from inside, boot
-    add(join(cushion((-.80, .72, .40), (.80, 1.03, .95), 'dark', .06), cushion((-.12, .98, .43), (.16, 1.17, .46), 'lens', .01), cushion((-.13, .35, -.3), (.13, .62, .6), 'dark', .03)), 0, 1); add(steering((.38, .97, .30)), 0, 1)
-    add(join(seat(.38, -.38), seat(-.38, -.38), cushion((-.66, .40, -1.32), (.66, .58, -.82), 'cloth', .05), cushion((-.66, .5, -1.46), (.66, 1.08, -1.28), 'cloth', .05, 1, -.2), *[cushion((x - .12, 1.12, -1.52), (x + .12, 1.27, -1.43), 'cloth', .03) for x in (-.4, .4)]), 0, 1); add(sitter(-.38, .56, -1.2), 'chance', 1)
-    # --- mirrors with camera pods
-    m = join(cushion((.955, .985, .535), (1.115, 1.115, .665), 'paint', .045, 2), cushion((.97, 1.0, .532), (1.10, 1.10, .538), 'chrome', 0), cushion((.885, .985, .57), (.98, 1.01, .64), 'gloss', .008), cushion((1.0, .945, .56), (1.07, .99, .635), 'sensor', .015)); add(both(m))
-    # --- wheels
-    for sg, z in ((1, AX), (-1, AX), (1, REAR), (-1, REAR)): add(road_wheel((sg * .825, RW, z), RW, .235, sg), 'wheel')
-    # --- sensors: a slim mount across the roof, the dome with its drum, one small drum on each front wing, cameras
-    y, z = s.at(T, 0, -.32).y, -.32; ring = lambda r, h, m: (r, h, m); plan = (1, 1.32)
-    add(lathe([(.36, -.035, 'white'), (.355, .012, 'sensor'), (.33, .06, 'white'), (.29, .078, 'white'), (0, .085, 'white')], (0, y, z), 'y', 24, squash=plan))
-    for dz in (.27, -.30):      # two flat bars that follow the roof
-        xs = np.linspace(-.565, .565, 13); top_ = [s.at(T, abs(x), z + dz).y + .012 + .02 * max(0, 1 - abs(x) / .4) for x in xs]
-        bm = bmesh.new(); rows = [[bm.verts.new((x, yy + h, z + dz + d)) for h, d in ((-.03, -.045), (.008, -.045), (.018, 0), (.008, .045), (-.03, .045))] for x, yy in zip(xs, top_)]
-        for a, b in zip(rows, rows[1:]): [bm.faces.new([a[k], a[k + 1], b[k + 1], b[k]]) for k in range(4)]
-        bm.faces.new(rows[0][::-1]); bm.faces.new(rows[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); add(mesh(bm, 'sensor'))
-    Y = y + .08; add(lathe([(.25, 0, 'white'), (.243, .035, 'sensor'), (.225, .05, 'sensor'), (.20, .052, 'sensor'), (0, .053, 'sensor')], (0, Y, z), 'y', 28)); add(drum((0, Y + .055, z), .195, .15), 'spin'); add(lathe([(.12, -.004, 'sensor'), (.208, 0, 'white'), (.212, .02, 'white'), (.196, .055, 'white'), (.145, .085, 'white'), (.065, .099, 'white'), (0, .101, 'white')], (0, Y + .209, z), 'y', 28))
-    for a in (90, 60, 120, 0, 180, 270, 240, 300): t = math.radians(a); c = np.array([math.cos(t) * .345, y + .035, z + math.sin(t) * .345 * 1.32]); add(cushion(c - [.022, .016, .022], c + [.022, .016, .022], 'lens', .006))
-    for a in (80, 90, 100, 262, 270, 278): t = math.radians(a); c = np.array([math.cos(t) * .2475, Y + .018, z + math.sin(t) * .2475]); add(cushion(c - [.007, .004, .007], c + [.007, .004, .007], 'led' if a in (80, 100, 270) else 'ledgreen', 0))
-    q = s.at(D, 1.86, .80); fx = q.x; c = (fx + .035, .80, 1.86)
-    for sg in (1, -1):
-        p = join(cushion((fx - .05, .765, 1.80), (fx + .04, .795, 1.92), 'white', .012), lathe([(.05, -.012, 'white'), (.052, .008, 'white'), (0, .008, 'white')], c, 'y', 12), lathe([(.03, .078, 'white'), (.05, .08, 'white'), (.047, .097, 'white'), (.025, .105, 'white'), (0, .106, 'white')], c, 'y', 12)); d = drum((c[0], c[1] + .01, c[2]), .042, .068)
-        if sg < 0: p = tuple([(p[0] * [-1, 1, 1])[:, ::-1], (p[1] * [-1, 1, 1])[:, ::-1], p[2]]); d = tuple([(d[0] * [-1, 1, 1])[:, ::-1], (d[1] * [-1, 1, 1])[:, ::-1], d[2]])
-        add(p); add(d, 'spinleft' if sg > 0 else 'spinright')
-    hubs = dict(wheel=[[.825, RW, AX, RW], [-.825, RW, AX, RW], [.825, RW, REAR, RW], [-.825, RW, REAR, RW]], spin=[0, Y, z, 0, 3], spinleft=[c[0], c[1], c[2], 0, 4], spinright=[-c[0], c[1], c[2], 0, 4], chance=[-.38, .6, -1.2, 0, 5])
-    return finish(parts, hubs)
+    """The driverless taxi: a file of its own."""
+    import waymo; return waymo.build()
 def finish(parts, hubs):
     """All parts in one: soup, which moving part each triangle belongs to (1.. = place in hubs), inside or not."""
     H, names, w, ins, nw = [list(h) for h in hubs['wheel']], {}, [], [], 0

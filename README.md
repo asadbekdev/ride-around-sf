@@ -19,7 +19,7 @@ That is all: the finished city is in `public/`. It needs a browser with WebGPU o
     npm run check          # types
     npm run robot          # a robot rider that looks for places to get stuck, 2 to 4 minutes (needs Google Chrome)
 
-Keys: W go, A D steer, S or Space brake and then back up, Shift kick, drag to look, M map, Esc pause, G hold on to a cable car.
+Keys: W go, A D steer, S or Space brake and then back up, Shift kick, drag to look, M map, T phone (call a Waymo), Esc pause, G hold on to a cable car.
 
 ## Make your neighborhood right
 

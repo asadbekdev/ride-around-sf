@@ -4,7 +4,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H); from spec import *
-R = os.path.join(H, '..', '..'); OUT = os.path.join(R, 'raw', 'cars'); info = json.load(open(f'{OUT}/cells.json')); PART = {k: i for i, k in enumerate('plain paint glass head tail blink back plate lens led sign room window'.split())}
+R = os.path.join(H, '..', '..'); OUT = os.path.join(R, 'raw', 'cars'); info = json.load(open(f'{OUT}/cells.json')); PART = {k: i for i, k in enumerate('plain paint glass head tail blink back plate lens led sign room window glow'.split())}
 FAR = os.environ.get('FAR')      # FAR=1: only the skins for far off, in seconds
 only = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []; cells = {}
 def cell(n):
@@ -132,9 +132,12 @@ def loft(T, hubs, spec, fine):
         for p in ([(w, yb, a), (w, sill + .1, a), (w, sill + .1, b), (w, yb, b)], [(-w, yb, a), (-w, sill + .1, a), (-w, sill + .1, b), (-w, yb, b)][::-1], [(-w, yb, b), (w, yb, b), (w, sill + .1, b), (-w, sill + .1, b)], [(-w, yb, a), (w, yb, a), (w, sill + .1, a), (-w, sill + .1, a)][::-1]): face(p, (0, 0, 1), fix=dark)
     for h in hubs:
         sg = 1 if h[0] > 0 else -1; n = 8 if fine else 5; X = sg * ((max(v[1] for v in box[0]) if box else max(W * .5 * .985, abs(h[0]))) + .006)
-        for R_, cc, dx in ((h[3], (np.array([34, 34, 35, 0.]), 0, .9, 0.), 0), (h[3] * .62, (np.array([128, 129, 130, 0.]), 0, .4, .5), .006))[:2 if fine else 1]:
+        for R_, cc, dx in ((h[3], (np.array([34, 34, 35, 0.]), 0, .9, 0.), 0), (h[3] * .62, (np.array([*spec.get('rim', (128, 129, 130)), 0.]), 0, .4, .5), .006))[:2 if fine else 1]:
             pts = [(X + sg * dx, h[1] + math.cos((k + .5) / n * 2 * math.pi) * R_, h[2] + math.sin((k + .5) / n * 2 * math.pi) * R_) for k in range(n)]
             for k in range(1, n - 1): t = [pts[0], pts[k], pts[k + 1]]; face(t if sg > 0 else t[::-1], (0, 0, 1), fix=cc)
+        if fine and 'arch' in spec:      # black lip of the wheel arch
+            pts = [(X - sg * .004, h[1] + math.sin(k / 5 * math.pi) * h[3] * 1.16, h[2] + math.cos(k / 5 * math.pi) * h[3] * 1.16) for k in range(6)]
+            for k in range(1, 5): t = [pts[0], pts[k], pts[k + 1]]; face(t if np.cross(np.subtract(t[1], t[0]), np.subtract(t[2], t[0]))[0] * sg > 0 else t[::-1], (0, 0, 1), fix=(np.array([*spec['arch'], 0.]), 0, .7, 0.))
     for lo, hi, c in spec.get('extra', []):      # what stands on the roof
         for ax in range(3):
             for sd in (0, 1):
@@ -142,6 +145,12 @@ def loft(T, hubs, spec, fine):
                 u, v = [(1, 2), (2, 0), (0, 1)][ax]; q = [[0, 0, 0] for _ in range(4)]
                 for w, (a, b) in zip(q, ((0, 0), (1, 0), (1, 1), (0, 1))): w[ax] = (lo, hi)[sd][ax]; w[u] = (lo, hi)[a][u]; w[v] = (lo, hi)[b][v]
                 face(q if sd else q[::-1], (0, 0, 1), fix=(np.array([*c, 0.]), 0, .45, 0.))
+    for rings, coats, lid in spec['stand'][0 if fine else 1] if 'stand' in spec else ():      # the same with any outline: rings of corners from below upwards
+        coat = lambda c: (np.array([*c[0], 0.]), c[1], c[2], 0.); n = len(rings[0]); mid = np.mean(rings[0], 0)
+        turn = lambda q, d: q if np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0])) @ d > 0 else q[::-1]
+        for lo, hi, c in zip(rings, rings[1:], coats):
+            for k in range(n): q = [lo[k], lo[(k + 1) % n], hi[(k + 1) % n], hi[k]]; m = np.mean(q, 0); face(turn(q, (m - mid) * [1, 0, 1]), (0, 0, 1), fix=coat(c if isinstance(c[1], int) else c[0] if m[2] > .1 else c[1]))      # (two coats: in front, elsewhere)
+        for k in range(1, n - 1): face(turn([rings[-1][0], rings[-1][k], rings[-1][k + 1]], np.array([0, 1, 0])), (0, 0, 1), fix=coat(lid))
     P, N, C, M = (np.array(out[k], np.float64) for k in 'PNCM')
     # round off the painted skin: corners at the same place share a direction if the faces do not turn too sharply
     key = np.round(P * 500).astype(int); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); order = np.argsort(inv); N2 = N.copy()
@@ -150,10 +159,12 @@ def loft(T, hubs, spec, fine):
 for spec in CARS:
     if only and spec['id'] not in only: continue
     moving = []; fixed = lambda T: T.wheel <= 4 + 2 * bool(spec.get('axles', 2) > 2)
+    eyes = ()
     if spec.get('own'):      # one of ours: already in its place, sorted and turned the right way
-        import own; bpy.ops.wm.read_factory_settings(use_empty=True); O = getattr(own, spec['own'])(); P, N, M = O['soup']; mt = [MAT[k] for k in own.NAMES]; k = len(P); T = Tris(P=P.astype(np.float64), N=N, U=np.array([swatch(m[1]) for m in mt])[M][:, None].repeat(3, 1).astype(np.float32), part=np.array([PART[m[0]] for m in mt])[M], rough=np.array([float(m[2]) for m in mt])[M], metal=np.array([float(m[3]) for m in mt])[M], wheel=O['wheel'].copy(), inside=O['inside'].copy()); old = []; g = T.part == PART['sign']; px, py, pw, ph = info['_plate']
+        import own; bpy.ops.wm.read_factory_settings(use_empty=True); O = getattr(own, spec['own'])(); P, N, M = O['soup']; mt = [MAT[k] for k in own.NAMES]; k = len(P); T = Tris(P=P.astype(np.float64), N=N, U=np.array([swatch(m[1]) for m in mt])[M][:, None].repeat(3, 1).astype(np.float32), part=np.array([PART[m[0]] for m in mt])[M], rough=np.array([float(m[2]) for m in mt])[M], metal=np.array([float(m[3]) for m in mt])[M], wheel=O['wheel'].copy(), inside=O['inside'].copy()); eyes = O.get('eyes', ()); old = []; g = T.part == PART['sign']; px, py, pw, ph = info['_plate']
         for a in np.flatnonzero(g)[::2]:      # two triangles each; the shader writes a number on them, read from outside
             q = T.P[a:a + 2]; n = T.N[a, 0]; r = q[..., 0] * np.sign(n[2]) if abs(n[2]) > .7 else q[..., 2] * -np.sign(n[0]); y = q[..., 1]; T.U[a:a + 2] = np.stack([px + pw * (r - r.min()) / np.ptp(r), py + ph * (y.max() - y) / np.ptp(y)], 2)
+        if 'uv' in O: g = ~np.isnan(O['uv'][:, 0, 0]); T.U[g] = O['uv'][g]      # pieces with a picture on them
         if spec.get('saloon'): g = (T.inside == 1) & (T.part == 0); T.part[g] = PART['room']; T.rough[g] = np.where(spec['saloon'] < 1, 1., T.rough[g])      # shines at night when the lamps are on; roughness 1: only faintly
         hubs = [h for h in O['hubs'] if len(h) < 5]; moving = O['hubs'][len(hubs):]
         area = np.linalg.norm(np.cross(T.P[:, 1] - T.P[:, 0], T.P[:, 2] - T.P[:, 0]), axis=1); T = T.take(area > 1e-8); print(f"  {spec['id']}: {k} triangles of our own, {len(moving)} moving parts")
@@ -262,6 +273,12 @@ for spec in CARS:
         for side, arr in ((1, front), (-1, back)):
             for j in np.flatnonzero(dots[i] * side > .05):
                 if any(bvh.ray_cast(Vector(p + g[i] * side * .0015), vd[j], 30)[0] is None for p in pts[: 4 if len(T) < 6e4 or wide[i] else 1]): arr[i] = True; break
+        if len(eyes) and not front[i]:      # or from where a rider sits
+            for e in eyes:
+                for p in pts:
+                    d = np.array(e) - p; side = np.sign(g[i] @ d); l = np.linalg.norm(d)
+                    if bvh.ray_cast(Vector(p + g[i] * side * .0015), Vector(d / l), l - .01)[0] is None: (front if side > 0 else back)[i] = True; break
+                if front[i]: break
     flip = T.take(back & ~front | (back & front & (T.wheel == 0) & (spec['id'] != 'electric' and not spec.get('own')))); flip.P = flip.P[:, ::-1].copy(); flip.N = -flip.N[:, ::-1]; flip.U = flip.U[:, ::-1].copy(); was = len(T); 
     T = Tris.join([T.take(front), flip]); print(f'  {was} triangles, {len(T)} seen, {len(flip)} turned over')
     # and what is hidden once the glass is shut (for the simpler model): inside = 2
@@ -278,7 +295,7 @@ for spec in CARS:
         zs = [[(bvh.ray_cast(Vector((dx, yy + dy, side * 9)), Vector((0, 0, -side)))[0] or Vector((0, 0, 0))).z * side for dx in (-.15, -.08, 0, .08, .15)] for dy in (-ph, 0, ph)]; a, b = max(zs[0]), max(zs[2]); m = max(zs[1]); e = max(0, m - (a + b) / 2)
         if o: a = b = max(a, b, max((p[..., 2] * side).max() for p in o)); e = 0
         if abs(a - b) > .12: a = b = max(a, b); e = max(0, m - a)
-        a, b = (a + e + .008) * side, (b + e + .008) * side; q = np.array([[-pw * side, yy - ph, a], [pw * side, yy - ph, a], [pw * side, yy + ph, b], [-pw * side, yy + ph, b]]); uv = np.array([[x, y + h], [x + w, y + h], [x + w, y], [x, y]]); t = [[0, 1, 2], [0, 2, 3]]; P = q[t]; n = np.cross(P[0, 1] - P[0, 0], P[0, 2] - P[0, 0]); n /= np.linalg.norm(n); pl.append(Tris(P=P, N=np.tile(n, (2, 3, 1)), U=uv[t].astype(np.float32), part=np.full(2, PART['plate']), rough=np.full(2, .45), metal=np.zeros(2), wheel=np.zeros(2, int), inside=np.zeros(2, int))); print('  plate', end, [round(float(v), 2) for v in (yy, a, b)], 'normal', n.round(2))
+        a, b = (a + e + .008) * side, (b + e + .008) * side; q = np.array([[-pw * side, yy - ph, a], [pw * side, yy - ph, a], [pw * side, yy + ph, b], [-pw * side, yy + ph, b]]); uv = np.array([[x, y + h], [x + w, y + h], [x + w, y], [x, y]]); t = [[0, 1, 2], [0, 2, 3]]; P = q[t]; n = np.cross(P[0, 1] - P[0, 0], P[0, 2] - P[0, 0]); n /= np.linalg.norm(n); pl.append(Tris(P=P, N=np.tile(n, (2, 3, 1)), U=uv[t].astype(np.float32), part=np.full(2, PART['plate']), rough=np.full(2, .5 if spec.get('trade') else .45), metal=np.zeros(2), wheel=np.zeros(2, int), inside=np.zeros(2, int))); print('  plate', end, [round(float(v), 2) for v in (yy, a, b)], 'normal', n.round(2))
     T = Tris.join([T] + pl)
     if FAR:
         far = []
@@ -289,7 +306,7 @@ for spec in CARS:
     V = T.P.reshape(-1, 3); N = T.N.reshape(-1, 3); U = T.U.reshape(-1, 2); rep = lambda a: np.repeat(a, 3); K = np.column_stack([np.round(V * 4000), np.round(N * 60), np.round(U * 16384), rep(T.part), rep(T.wheel), np.round(rep(T.rough) * 20), np.round(rep(T.metal) * 20)]).astype(np.int64); _, first, inv = np.unique(K, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); order = np.argsort(first); back_ = np.empty(len(first), int); back_[order] = np.arange(len(first)); idx = back_[inv].astype(np.uint32); s_ = first[order]; V, N, U = V[s_], N[s_], U[s_]; pa, wh, ro, mt, ins = (rep(a)[s_] for a in (T.part, T.wheel, T.rough, T.metal, T.inside))
     nr = 40; k = np.arange(nr) + .5; r = np.sqrt(k / nr); a = 2 * math.pi * k / G; hemi = np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(1 - k / nr)], 1); ao = np.ones(len(V)); Lz, Lx = spec['size'][0] / 2, spec['size'][1] / 2
     for i in range(len(V)):
-        n = N[i]; t = np.cross(n, [0, 1, 0] if abs(n[1]) < .9 else [1, 0, 0]); t /= np.linalg.norm(t); b = np.cross(n, t); D = hemi @ np.stack([t, b, n]); o = Vector(V[i] + n * .004); light = 0
+        n = N[i] if N[i] @ N[i] > .1 else np.array([0, 1., 0]); t = np.cross(n, [0, 1, 0] if abs(n[1]) < .9 else [1, 0, 0]); t /= np.linalg.norm(t); b = np.cross(n, t); D = hemi @ np.stack([t, b, n]); o = Vector(V[i] + n * .004); light = 0
         for d in D:
             hit = bvh.ray_cast(o, Vector(d), 1.6)
             if hit[0] is not None: light += .55 * min(1, hit[3] / 1.6) ** 1.5; continue
