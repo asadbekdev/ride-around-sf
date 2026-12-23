@@ -1,0 +1,19 @@
+/** Takes pictures of the game in a headless browser with a real GPU. See docs/HOW.md.
+ *  node tools/shot.mjs --out shots/a.png --ll 37.80,-122.41,90 [--at x,z,yaw] [--eye 40] [--tilt -15] [--only ground,buildings] [--skip people] [--size 1280x720] [--wait 1] [--keys KeyW:3] [--eval "js"] [--param k=v] [--port 5199]
+ *  Several views in one run (much faster): --views views.json, a list of {out, ll|at, eye, tilt, eval, wait}. */
+import { chromium } from 'playwright'; import { mkdirSync, readFileSync } from 'node:fs'; import { dirname } from 'node:path'; import net from 'node:net'; import { createServer } from 'vite';
+const A = {}; for (let i = 2; i < process.argv.length; i++) if (process.argv[i].startsWith('--')) { const k = process.argv[i].slice(2), v = process.argv[i + 1]?.startsWith('--') || process.argv[i + 1] === undefined ? '1' : process.argv[++i]; A[k] = A[k] ? [].concat(A[k], v) : v; }
+const [w, h] = (A.size ?? '1280x720').split('x').map(Number), views = A.views ? JSON.parse(readFileSync(A.views, 'utf8')) : [A]; let server, base = A.url;
+if (!base) { process.env.NOHMR = '1'; server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'error', server: { port: Number(A.port ?? 0) || 5200 + Math.floor(Math.random() * 700), hmr: false, watch: null } }); await server.listen(); base = server.resolvedUrls.local[0]; }
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--headless=new', '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio'] }); let bad = 0;
+try {
+  const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }); const seen = new Map(); p.on('console', m => { if (['error', 'warning'].includes(m.type())) { const t = m.text().slice(0, 700); const n = (seen.get(t) ?? 0) + 1; seen.set(t, n); if (n === 1) { console.log(`[${m.type()}]`, t); if (m.type() === 'error') bad++; } } else if (m.text().startsWith('ready') || A.log) console.log(m.text().slice(0, 1200)); }); p.on('pageerror', e => { bad++; console.log('[pageerror]', (e.stack ?? e.message).slice(0, 900)); });
+  for (const v of views) {
+    const q = new URLSearchParams(); q.set('shot', '1'); for (const k of ['ll', 'at', 'eye', 'tilt']) if (v[k] !== undefined) q.set(k, v[k]); for (const k of ['only', 'skip', 'q']) if (A[k]) q.set(k, A[k]); for (const s of [].concat(A.param ?? [], v.param ?? [])) { const [k, x] = s.split('='); q.set(k, x ?? '1'); }
+    await p.goto(`${base}?${q}`); await p.waitForFunction('window.scoot?.ready', null, { timeout: Number(A.timeout ?? 60) * 1000 }).catch(() => { bad++; console.log('NOT READY in time; taking the picture anyway'); });
+    for (const s of [].concat(A.keys ?? [])) { const [k, t] = s.split(':'); await p.keyboard.down(k); await p.waitForTimeout(Number(t) * 1000); await p.keyboard.up(k); }
+    if (v.eval ?? A.eval) console.log('eval:', JSON.stringify(await p.evaluate(v.eval ?? A.eval)).slice(0, 4000)); await p.waitForTimeout(Number(v.wait ?? A.wait ?? .6) * 1000);
+    const info = await p.evaluate(() => { const s = window.scoot; if (!s) return null; const t = s.times, r = s.ctx.renderer.info; return { fps: +((t.length - 1) / (t.at(-1) - t[0]) * 1000).toFixed(1), draws: r.render.drawCalls, triangles: r.render.triangles, geometries: r.memory.geometries, textures: r.memory.textures, rider: [s.ctx.ride.x, s.ctx.ride.y, s.ctx.ride.z].map(v => +v.toFixed(2)), workerMs: Object.fromEntries(Object.entries(s.ctx.world.stats.ms).map(([k, v]) => [k, `${(v[1] / v[0]).toFixed(1)} avg ${v[2].toFixed(0)} max`])) }; }); console.log(v.out ?? '', JSON.stringify(info));
+    if (v.out) { mkdirSync(dirname(v.out), { recursive: true }); await p.screenshot({ path: v.out }); }
+  }
+} finally { await b.close(); await server?.close(); } process.exit(bad ? 1 : 0);

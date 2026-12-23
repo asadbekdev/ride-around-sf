@@ -1,0 +1,29 @@
+{
+  "name": "ridearoundsf",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Ride an e-scooter around the real San Francisco in your browser",
+  "homepage": "https://ridearoundsf.com",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "preview": "vite preview",
+    "shot": "node tools/shot.mjs",
+    "robot": "node tools/robot.mjs"
+  },
+  "dependencies": {
+    "earcut": "^3.2.5",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

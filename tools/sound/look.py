@@ -1,0 +1,16 @@
+"""Looks at sound: a sheet of spectrograms with a readable frequency axis and the loudness curve on top, levels by ffmpeg's loudnorm, a hunt for clicks, and how the energy is spread.
+.venv/bin/python -I tools/sound/look.py out.png a.wav b.m4a ..."""
+import sys, subprocess, re, os, numpy as np; from PIL import Image, ImageDraw; from scipy import signal as sg
+SR = 48000; W, H = 1100, 210; out, files = sys.argv[1], sys.argv[2:]; F = np.geomspace(40, 16000, H)[::-1]; sheets = []
+PAL = np.array([[0, 0, 0], [30, 14, 70], [110, 25, 110], [200, 60, 70], [250, 150, 30], [255, 250, 170]], float); cmap = lambda v: np.stack([np.interp(v * 5, range(6), PAL[:, c]) for c in range(3)], -1).astype(np.uint8)
+for f in files:
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True).stdout; x = np.frombuffer(raw, np.float32).reshape(-1, 2); m = x.mean(1); n = os.path.basename(f)
+    log = subprocess.run(['ffmpeg', '-hide_banner', '-i', f, '-af', 'loudnorm=print_format=summary', '-f', 'null', '-'], capture_output=True, text=True).stderr; g = lambda k: float(re.search(k + r':\s+([+-]?[\d.]+|[+-]?inf)', log)[1])
+    fr, t, S = sg.stft(m, SR, nperseg=4096, noverlap=4096 - 480); P = np.abs(S) ** 2; db = 10 * np.log10(P + 1e-13); row = np.stack([np.interp(F, fr, db[:, k]) for k in range(db.shape[1])], 1); row = np.asarray(Image.fromarray(row.astype(np.float32)).resize((W, H))); im = Image.fromarray(cmap(np.clip((row + 105) / 75, 0, 1))); d = ImageDraw.Draw(im)
+    for q in (100, 300, 1000, 3000, 10000): y = int(np.log(16000 / q) / np.log(400) * H); d.line([(0, y), (W, y)], fill=(90, 90, 90)); d.text((W - 38, y - 11), f'{q}', fill=(255, 255, 255))
+    for s in range(1, int(len(m) / SR) + 1): X = int(s * SR / len(m) * W); d.line([(X, H - (9 if s % 5 == 0 else 4)), (X, H)], fill=(255, 255, 255))
+    e = 10 * np.log10(np.abs(sg.fftconvolve(m ** 2, np.ones(4800) / 4800, 'same')[::480]) + 1e-9); d.line([(i / len(e) * W, np.clip(-v / 60, 0, 1) * H) for i, v in enumerate(e)], fill=(120, 255, 160)); lu = g('Input Integrated')
+    j = np.abs(np.diff(m, 2)); loc = np.sqrt(np.abs(sg.fftconvolve(j ** 2, np.ones(960) / 960, 'same')) + 1e-10); c = np.where((j > 11 * loc) & (j > .012))[0]; c = c[np.insert(np.diff(c) > 960, 0, True)] if len(c) else c
+    b = [10 * np.log10(P[(fr >= lo) & (fr < hi)].sum() / P.sum() + 1e-9) for lo, hi in ((30, 120), (120, 400), (400, 1200), (1200, 4000), (4000, 16000))]; top = P.mean(1); pk = fr[np.argmax(top * (fr > 60))]; tone = (np.sort(P[(fr > 150) & (fr < 6000)], 0)[-4:].sum(0) / (P[fr > 60].sum(0) + 1e-12)).mean(); d.rectangle([4, 3, 330, 17], fill=(0, 0, 0)); d.text((8, 4), f'{n}  {lu:.1f} LUFS', fill=(255, 255, 255)); sheets.append(np.asarray(im)); sheets.append(np.zeros((4, W, 3), np.uint8))
+    print(f"{n:24s} {lu:6.1f} LUFS  peak {g('Input True Peak'):5.1f} dBTP  range {g('Input LRA'):4.1f}  bands<120|400|1k2|4k|16k {' '.join(f'{v:5.0f}' for v in b)}  tonal {tone:.2f}  peak at {pk:.0f} Hz  L-R {10 * np.log10((x[:, 0] ** 2).mean() / ((x[:, 1] ** 2).mean() + 1e-12) + 1e-12):+.1f} dB  clicks {len(c)} {[round(float(v / SR), 2) for v in c[:9]]}")
+Image.fromarray(np.concatenate(sheets)).save(out)

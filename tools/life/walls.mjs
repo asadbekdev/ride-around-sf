@@ -1,0 +1,14 @@
+/** Where the walls of some tiles are really drawn, at the height of a sitting and of a standing person: a house may stand up to a metre in front of its outline on the map. Asked of the builders of houses, blocks and shops themselves.
+ *  node tools/life/walls.mjs out.bin 7_-5 7_-6 ..  -> float32: x0 z0 x1 z1 of every cut through a wall, world metres. Used by pipeline/x_life.py. */
+import { readFileSync, writeFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { createServer } from 'vite';
+const root = new URL('../..', import.meta.url).pathname, K = { uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, int16: Int16Array, uint32: Uint32Array, int32: Int32Array, float32: Float32Array }, CUTS = [.3, .75, 1.25];
+const unpack = f => { let b = readFileSync(f); if (b[0] === 0x1f) b = gunzipSync(b); const raw = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), n = new DataView(raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))), a = {}; for (const [k, [t, off, c]] of Object.entries(head.arrays)) a[k] = new K[t](raw, 4 + n + off, c); return { meta: head.meta, a }; };
+const srv = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom' }), { TileData } = await srv.ssrLoadModule('/src/core/tile.ts'), B = []; for (const n of ['houses', 'blocks', 'shops']) B.push([n, (await srv.ssrLoadModule(`/src/features/${n}/build.ts`)).build]);
+const out = []; for (const key of process.argv.slice(3)) {
+  const [i, j] = key.split('_').map(Number); let t; try { t = new TileData(i, j, unpack(`${root}public/world/tiles/${key}.bin`)); } catch { continue; }
+  for (const [name, build] of B) { let b; try { b = build(t, 0); } catch (e) { console.error(key, name, String(e).slice(0, 200)); process.exitCode = 1; continue; } if (!b) continue;
+    for (const m of [b.detail, b.cut, b.walls, b.joinery]) { if (!m?.index) continue; const P = m.attrs.position.array, S = m.attrs.position.size, I = m.index;
+      for (let k = 0; k < I.length; k += 3) { const q = [I[k] * S, I[k + 1] * S, I[k + 2] * S], lo = Math.min(P[q[0] + 1], P[q[1] + 1], P[q[2] + 1]), hi = Math.max(P[q[0] + 1], P[q[1] + 1], P[q[2] + 1]); if (hi - lo < .04) continue; const y = t.height(t.x0 + (P[q[0]] + P[q[1]] + P[q[2]]) / 3, t.z0 + (P[q[0] + 2] + P[q[1] + 2] + P[q[2] + 2]) / 3) + .14; if (lo > y + 1.8 || hi < y - .5) continue;
+        for (const h of CUTS) { const e = []; for (let a = 0; a < 3; a++) { const p = q[a], r = q[(a + 1) % 3], f = (y + h - P[p + 1]) / (P[r + 1] - P[p + 1]); if (f >= 0 && f <= 1) e.push(t.x0 + P[p] + (P[r] - P[p]) * f, t.z0 + P[p + 2] + (P[r + 2] - P[p + 2]) * f); } if (e.length > 3) out.push(e[0], e[1], e[2], e[3]); } } } }
+}
+writeFileSync(process.argv[2], new Uint8Array(Float32Array.from(out).buffer)); await srv.close(); process.exit();

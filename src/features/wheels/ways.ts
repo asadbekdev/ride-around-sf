@@ -1,0 +1,21 @@
+/** Where people ride bicycles in San Francisco, and on which part of the street. */
+import type { Edge, Graph } from '../../core/graph';
+/** How many ride there on a weekday, 1 = Valencia Street. By eye and by the city's own bicycle counts; streets that are not in the list go by their class. */
+const BUSY: Record<string, number> = {
+  'Valencia Street': 1, 'Market Street': 1, 'The Embarcadero': .9, 'John F Kennedy Drive': .9, 'Folsom Street': .8, 'Polk Street': .8, 'Page Street': .7, 'Howard Street': .6, '17th Street': .5, 'Townsend Street': .5, '2nd Street': .5, 'Fell Street': .5, 'Duboce Avenue': .5, 'Marina Boulevard': .5, 'Martin Luther King Junior Drive': .5, 'Middle Drive West': .5, 'Terry A. Francois Boulevard': .5,
+  '8th Street': .45, '7th Street': .45, 'Arguello Boulevard': .45, 'Oak Street': .4, 'Harrison Street': .4, 'Lake Street': .4, 'Great Highway': .4, 'Upper Great Highway': .4, 'Transverse Drive': .4, 'Mason Street': .3, 'Cesar Chavez Street': .4, '14th Street': .4, 'Illinois Street': .4, 'Lincoln Boulevard': .4, 'Sanchez Street': .35, 'Shotwell Street': .35, '11th Street': .35, '5th Street': .35, 'Golden Gate Avenue': .35, 'Waller Street': .3, 'Scott Street': .3, 'Webster Street': .3, 'Battery Street': .3, 'Cabrillo Street': .3, 'Potrero Avenue': .3, '4th Street': .3, 'Conzelman Road': .3, 'Beach Street': .3, 'North Point Street': .3,
+  'Haight Street': .25, 'Noe Street': .2, 'Steiner Street': .2, 'McAllister Street': .25, 'Sansome Street': .25, 'Kirkham Street': .25, 'Grove Street': .2, 'Stanyan Street': .2, 'Kezar Drive': .15, 'Columbus Avenue': .12, 'Alemany Boulevard': .12, 'Bayshore Boulevard': .18, 'Portola Drive': .15, 'Sloat Boulevard': .12, '16th Street': .2, 'Mission Street': .12, '24th Street': .15, 'Guerrero Street': .1 };
+const CLASS: Record<string, number> = { residential: .025, living_street: .03, tertiary: .1, secondary: .08, primary: .05, unclassified: .03, trunk: 0 };
+/** The Wiggle: the level way round the hills from Market Street to the Panhandle. */ const WIGGLE = new Set(['Duboce Avenue', 'Steiner Street', 'Waller Street', 'Pierce Street', 'Haight Street', 'Scott Street']);
+export function busy(g: Graph) { const p = new Float32Array(g.edges.length); for (const e of g.edges) { if (!e.ride || e.tunnel || e.len < 4) continue; let v = BUSY[e.name] ?? (e.bike ? .3 : CLASS[e.cls] ?? 0); const x = e.pts[0], z = e.pts[1]; if (WIGGLE.has(e.name) && x > 90 && x < 760 && z < 70 && z > -400) v = 1; const up = Math.abs(e.yb - e.ya) / e.len; p[e.id] = v * (up > .15 ? .04 : up > .1 ? .15 : up > .06 ? .45 : 1); }
+  // where Market Street is drawn as several roads side by side, people ride on the one along the kerb and not between the trams
+  for (const e of g.edges) { if (e.rail !== 1 || !p[e.id]) continue; const m = g.along(e, e.len / 2); for (const k of g.around(m.x, m.z)) { const o = g.edges[k]; if (o === e || !p[k] || o.name !== e.name || o.rail === 1 && !(e.oneway === false && o.oneway)) continue; let d = 99; for (let i = 0; i < o.at.length - 1; i++) { const ax = o.pts[i * 2], az = o.pts[i * 2 + 1], dx = o.pts[i * 2 + 2] - ax, dz = o.pts[i * 2 + 3] - az, l = Math.hypot(dx, dz) || 1, t = ((m.x - ax) * dx + (m.z - az) * dz) / l, q = Math.abs((m.x - ax) * dz - (m.z - az) * dx) / l; if (t > 0 && t < l && Math.abs(dx * m.dx + dz * m.dz) > .9 * l && q < d) d = q; } if (d > 2.5 && d < 16) { p[e.id] *= .04; break; } } }
+  return p; }
+/** By the hour: to work, home from work, few at night. */
+export const hourly = (h: number) => h < 5 ? .12 : h < 7 ? .4 : h < 10 ? 1 : h < 15.5 ? .8 : h < 19.5 ? 1 : h < 22 ? .55 : .25;
+const PARK = 2.2, NOCAR = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'busway', 'service']);
+/** Metres right of the middle line, riding that way: the bicycle lane where one is painted (pipeline/x_ground.py, layout), else clear of the doors of parked cars. */
+export function side(e: Edge, way: number) {
+  const w = way > 0 ? e.wr : e.wl, spare = e.wl + e.wr - e.lanes * 3 - (e.bike ? 1.7 : 0) - (e.rail === 1 && e.lanes < 3 ? 3 : 0), cars = !e.bridge && !NOCAR.has(e.cls) && spare >= (way > 0 ? 1.9 : 3.8) ? PARK : 0;
+  const o = e.bike ? w - cars - (cars ? .825 : 1.175) : w - cars - (cars ? 1.05 : .95); return e.oneway ? Math.max(o, -e.wl + 1) : Math.max(o, Math.min(w * .42, 1.1));
+}

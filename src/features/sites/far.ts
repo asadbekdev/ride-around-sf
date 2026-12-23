@@ -1,0 +1,11 @@
+/** All large sites and cranes in a few lines each, for the distance: one mesh for the whole city. */
+import * as THREE from 'three/webgpu'; import { crane } from './kit'; import { CRANE } from './material'; import { CONCRETE, METAL, Pen, PLAIN, Sink, WRAP } from './pen'; import { level, sides, STEEL, turned, WOOD, type Big } from './plan';
+export function farMesh(big: Big[], mat: THREE.Material): THREE.Mesh {
+  const S = new Sink(true), p = new Pen(S), own: number[] = []; big.forEach((s, id) => {
+    p.piv = [0, 0, 0, 0]; p.mot = [0, 0, 0, 0]; const foot = turned(s.foot), E = sides(foot), Y = (f: number) => level(s, f), closed = Math.min(s.up, s.clad + (s.up >= s.floors ? 4 : 1)); if (s.up) {
+      for (const e of E) { p.at(e.x, 0, e.z, e.ax, e.az); p.shade = 1; const y0 = s.base - 3; if (closed) p.paint(s.make === WOOD ? 0xc2b290 : [0xb8b2a4, 0xa99c88, 0x98a0a2][s.seed % 3], WRAP).wall(0, y0, e.l, Y(closed)); for (let f = closed; f < s.up; f++) { p.shade = .5; p.paint(s.make === STEEL ? 0x6d6f6e : s.make === WOOD ? 0xa98a5c : 0x6b675f, PLAIN).wall(0, f ? Y(f) : y0, e.l, Y(f + 1) - .3, -.8); p.shade = 1; p.paint(0xb5b1a7, CONCRETE).wall(0, Y(f + 1) - .3, e.l, Y(f + 1) + (f === s.up - 1 ? .2 : 0)); } }
+      p.shade = 1; p.paint(0xa8a49a, CONCRETE).flat([foot], Y(s.up)); }
+    while (own.length < S.n) own.push(id); s.crane?.forEach(([x, z, top, jib, a], k) => { const y = s.base; p.piv = [x, y, z, a]; p.mot = [0, s.seed % 83 + k * 7, jib + Math.min(900, Math.max(4, top - (s.up ? level(s, s.up) : y) - 6)) / 1000, top - y]; crane(p, top - y, jib, s.seed + k, false); }); while (own.length < S.n) own.push(id + CRANE);
+  });
+  const g = new THREE.BufferGeometry(), set = (n: string, a: any, size: number, norm = false) => g.setAttribute(n, new THREE.BufferAttribute(a, size, norm)); set('position', S.pos.done(), 3); set('nor', S.nor.done(), 4, true); set('paint', S.paint.done(), 4, true); set('uv', S.uv.done(), 2); set('piv', S.piv!.done(), 4); set('mot', S.mot!.done(), 4); set('own', new Float32Array(own), 1); g.setIndex(new THREE.BufferAttribute(S.ix.done(), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); const m = new THREE.Mesh(g, mat); m.name = 'sites far'; m.frustumCulled = false; m.matrixAutoUpdate = false; return m;
+}

@@ -1,0 +1,13 @@
+/** Stand-in: plain walls and flat roofs for the kinds that no better feature draws yet. */
+import earcut from 'earcut'; import { Grow, type Mesh, type TileData } from '../../core/tile'; import { buildings, rnd } from '../../core/shapes';
+const HOUSES = Object.keys(import.meta.glob('../houses/build.ts')).length > 0, BLOCKS = Object.keys(import.meta.glob('../blocks/build.ts')).length > 0;
+const TONE = [[222, 205, 180], [226, 214, 190], [196, 186, 172], [186, 190, 194], [201, 184, 158], [150, 168, 182], [190, 176, 160], [168, 160, 150], [206, 198, 184], [160, 152, 142], [150, 150, 150]];
+export function build(t: TileData, lod: 0 | 1): { walls: Mesh } | null {
+  const P = new Grow<Float32Array>(Float32Array, 1 << 14), N = new Grow<Int8Array>(Int8Array, 1 << 14), C = new Grow<Uint8Array>(Uint8Array, 1 << 14), I = new Grow<Uint32Array>(Uint32Array, 1 << 14); let v = 0;
+  for (const b of buildings(t)) {
+    const home = b.kind < 4 || b.kind === 9; if (home ? HOUSES : BLOCKS) continue; if (lod && b.kind === 9) continue; const c = TONE[b.kind], s = .82 + rnd(b.id) * .3, w = (rnd(b.id, 1) - .5) * 26, col = [Math.min(255, c[0] * s + w), Math.min(255, c[1] * s), Math.min(255, c[2] * s - w), 255];
+    for (const r of b.rings) { const n = r.pts.length / 2; for (let k = 0; k < n; k++) { const q = (k + 1) % n, x0 = r.pts[k * 2], z0 = r.pts[k * 2 + 1], x1 = r.pts[q * 2], z1 = r.pts[q * 2 + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .02) continue; const y0 = Math.max(b.base, r.face[k] === 2 ? b.lo + r.cover[k] - .3 : -1e9); if (y0 >= b.top) continue; const nx = (z1 - z0) / l * 127, nz = -(x1 - x0) / l * 127; P.push(x0, y0, z0, x1, y0, z1, x1, b.top, z1, x0, b.top, z0); for (let j = 0; j < 4; j++) { N.push(nx, 0, nz, 0); C.push(...col); } I.push(v, v + 2, v + 1, v, v + 3, v + 2); v += 4; } }
+    const flat: number[] = [], holes: number[] = []; b.rings.forEach((r, i) => { if (i) holes.push(flat.length / 2); flat.push(...r.pts); }); const tri = earcut(flat, holes), o = v; for (let k = 0; k < flat.length; k += 2) { P.push(flat[k], b.top, flat[k + 1]); N.push(0, 127, 0, 0); C.push(col[0] * .72, col[1] * .72, col[2] * .72, 255); v++; } for (let k = 0; k < tri.length; k += 3) { const [a, d, e] = [tri[k], tri[k + 1], tri[k + 2]], up = (flat[d * 2 + 1] - flat[a * 2 + 1]) * (flat[e * 2] - flat[a * 2]) - (flat[d * 2] - flat[a * 2]) * (flat[e * 2 + 1] - flat[a * 2 + 1]); up > 0 ? I.push(o + a, o + d, o + e) : I.push(o + a, o + e, o + d); }
+  }
+  return v ? { walls: { attrs: { position: { array: P.done(), size: 3 }, normal: { array: N.done(), size: 4, norm: true }, color: { array: C.done(), size: 4, norm: true } }, index: I.done() } } : null;
+}

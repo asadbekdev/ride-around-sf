@@ -1,0 +1,37 @@
+/** What is in the walls and on the pavements of some tiles, asked of the builders of houses, shops, blocks and ground themselves, so that nobody camps in front of a door.
+ *  node tools/camps/walls.mjs 7_-5 7_-6 ..  -> JSON on stdout: { "7_-5": { open: [[x0,z0,x1,z1,what]], round: [[x,z,r]], ramps: [[x,z,nx,nz,half width,depth,flare]] } }, world metres.
+ *  what: 1 door, 2 garage or gate, 3 shop window, glass lobby or any glass that begins below 1.15 m, 4 shop whose shutter is down, 5 window, 6 roller door. Used by pipeline/x_camps.py. */
+import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { createServer } from 'vite';
+console.log = console.error;
+const root = new URL('../..', import.meta.url).pathname, K = { uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, int16: Int16Array, uint32: Uint32Array, int32: Int32Array, float32: Float32Array };
+const unpack = f => { let b = readFileSync(f); if (b[0] === 0x1f) b = gunzipSync(b); const raw = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), n = new DataView(raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))), a = {}; for (const [k, [t, off, c]] of Object.entries(head.arrays)) a[k] = new K[t](raw, 4 + n + off, c); return { meta: head.meta, a }; };
+// the ground builder asks the page for its marks: give it the file
+globalThis.self = globalThis; globalThis.location = { origin: 'http://camps', href: 'http://camps/x/' }; const get = globalThis.fetch; globalThis.fetch = async (u, ...r) => String(u).startsWith('http://camps/') ? new Response(readFileSync(root + 'public' + new URL(u).pathname)) : get(u, ...r);
+const srv = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom' }), load = p => srv.ssrLoadModule(p), some = async p => { try { return await load(p); } catch (e) { console.error(p, String(e).slice(0, 300)); return null; } };
+const { TileData } = await load('/src/core/tile.ts'), { buildings } = await load('/src/core/shapes.ts'), { taken } = await load('/src/core/taken.ts'), H = await some('/src/features/houses/house.ts'), HB = await some('/src/features/houses/build.ts'), SP = await some('/src/features/shops/plan.ts'), SL = await some('/src/features/shops/look.ts'), SB = await some('/src/features/shops/build.ts'), BB = await some('/src/features/blocks/build.ts'), ST = await some('/src/features/blocks/styles.ts'), GB = await some('/src/features/ground/build.ts');
+if (GB) await new Promise(r => setTimeout(r, 300));       // the ground builder fetches the house plans by itself
+const out = {}, GLASS = new Set(['store', 'storebrick', 'oldshop', 'lobby', 'foyer', 'clear', 'ribbon']), DOOR = new Set(['door', 'doorbrick', 'glassdoor', 'glassdoorbrick', 'portal', 'entry', 'foyerdoor', 'churchdoor']), GATE = new Set(['sectional', 'sectionalbrick']), ROLL = new Set(['roller', 'rollerbrick', 'rollermetal']), names = []; if (ST) for (const [n, i] of Object.entries(ST.ID)) names[i] = n;
+const guard = (what, f) => { try { f(); } catch (e) { console.error(what, String(e.stack ?? e).slice(0, 400)); } };
+for (const key of process.argv.slice(2)) {
+  const [i, j] = key.split('_').map(Number); let t; try { t = new TileData(i, j, unpack(`${root}public/world/tiles/${key}.bin`)); } catch { continue; } const X = t.x0, Z = t.z0, o = out[key] = { open: [], round: [], ramps: [], stairs: [] }, r2 = v => Math.round(v * 100) / 100, put = (x0, z0, x1, z1, w) => o.open.push([r2(X + x0), r2(Z + z0), r2(X + x1), r2(Z + z1), w]);
+  if (H) guard('houses', () => { const h = new H.House(); for (const b of buildings(t)) { if (b.kind > 3 && b.kind !== 9 || b.trade > 0 || b.kind === 9 && b.h > 16) continue; if (!h.set(b, t)) continue; for (const q of h.fronts) for (const g of q.gaps) { const r = q.run; put(r.x + r.ux * g.a, r.z + r.uz * g.a, r.x + r.ux * g.b, r.z + r.uz * g.b, g.t === 1 ? 2 : g.t === 3 ? 5 : 1); } } });
+  if (HB) guard('stairs', () => { const s = HB.build(t, 0)?.stairs; if (s) for (let k = 0; k < s.length; k += 5) o.stairs.push([X + s[k], Z + s[k + 1], X + s[k + 2], Z + s[k + 3], s[k + 4]].map(r2)); });
+  if (SP) guard('shops', () => { for (const s of SP.plan(t)) for (const q of s.units) { if (q.kind === 'fill') continue; let shut = false; if (SL && q.kind === 'shop') try { shut = !!SL.look(s, q).shut; } catch { /* open then */ } put(s.ox + s.tx * q.u0, s.oz + s.tz * q.u0, s.ox + s.tx * q.u1, s.oz + s.tz * q.u1, q.kind === 'home' ? 1 : shut ? 4 : 3); } });
+  if (SB) guard('shop things', () => { const s = SB.build(t, 0)?.solids; if (s) for (let k = 0; k < s.length; k += 3) o.round.push([s[k], s[k + 1], s[k + 2]].map(r2)); });
+  if (BB && ST) guard('blocks', () => {
+    const m = BB.build(t, 0); if (!m) return; const list = m.attrs ? [m] : Object.values(m).filter(v => v?.attrs);
+    for (const g of list) { const I = g.index; if (!I) continue; let lo = I[0], hi = -1; for (let k = 0; k <= I.length; k += 3) { const end = k === I.length, x = end ? 0 : Math.min(I[k], I[k + 1], I[k + 2]), y = end ? 0 : Math.max(I[k], I[k + 1], I[k + 2]); if (hi >= 0 && (end || x > hi)) { panel(g.attrs, lo, hi); lo = x; hi = y; } else { lo = Math.min(lo, x); hi = Math.max(hi, y); } } }
+    /** One panel of wall: corners a..b (four or more: walls are cut where the ground bends). Cells give the way along (u) and up (v). */
+    function panel(at, a, b) {
+      const P = at.position.array, N = at.normal.array, C = at.cell.array, A = at.pk.array, kw = A[a * 4 + 1]; if (Math.abs(N[a * 4 + 1]) > 20 || !kw || b - a < 2) return; const st = names[A[a * 4 + 2] & 255], s = ST.STYLES[st]; let l = a, r = a, d = a, u = a; for (let v = a + 1; v <= b; v++) { if (C[v * 2] < C[l * 2]) l = v; if (C[v * 2] > C[r * 2]) r = v; if (C[v * 2 + 1] < C[d * 2 + 1]) d = v; if (C[v * 2 + 1] > C[u * 2 + 1]) u = v; }
+      const c0 = C[l * 2], n = C[r * 2] - c0, r0 = C[d * 2 + 1], m = C[u * 2 + 1] - r0; if (n < 1e-3 || m < 1e-3) return; const x0 = P[l * 3], z0 = P[l * 3 + 2], dx = (P[r * 3] - x0) / n, dz = (P[r * 3 + 2] - z0) / n, y0 = P[d * 3 + 1], dy = (P[u * 3 + 1] - y0) / m, h0 = (kw & 255) / 255, h1 = (kw >>> 8 & 255) / 255, v0 = (kw >>> 16 & 255) / 255, v1 = (kw >>> 24) / 255; if (h1 - h0 < .02 || v1 - v0 < .02) return;
+      const gr = t.height(X + x0 + dx * n / 2, Z + z0 + dz * n / 2) + .14, w = DOOR.has(st) ? 1 : GATE.has(st) ? 2 : ROLL.has(st) ? 6 : GLASS.has(st) ? 3 : s.kind === 0 ? 5 : 0; if (!w) return;
+      for (let q = Math.floor(r0 + 1e-3); q < r0 + m - 1e-3; q++) {
+        const foot = Math.max(y0, y0 + dy * (q + v0 - r0)) + (w === 5 || w === 3 ? s.spg < .5 ? s.sp : 0 : 0), top = Math.min(y0 + dy * m, y0 + dy * (q + v1 - r0)); if (top < gr + 1.1 || foot > gr + 1.9) continue; const what = w === 5 && foot < gr + 1.15 && top - foot > 1.2 ? 3 : w === 3 && foot > gr + 1.15 ? 5 : w;
+        for (let c = Math.floor(c0 + 1e-3); c < c0 + n - 1e-3; c++) { const e = Math.max(c0, c + h0) - c0, f = Math.min(c0 + n, c + h1) - c0; if (f > e) put(x0 + dx * e, z0 + dz * e, x0 + dx * f, z0 + dz * f, what); }
+      }
+    }
+  });
+  if (GB) guard('ground', () => { const R = GB.build(t, 0).ramps; if (R) for (let k = 0; k < R.length; k += 7) o.ramps.push([X + R[k], Z + R[k + 1], R[k + 2], R[k + 3], R[k + 4], R[k + 5], R[k + 6]].map(r2)); });
+}
+void taken; await new Promise(done => process.stdout.write(JSON.stringify(out) + '\n', done)); await srv.close(); process.exit(0);   // wait for the pipe: it holds 64 KB

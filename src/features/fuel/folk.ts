@@ -1,0 +1,35 @@
+/** People at the stations, borrowed from `ctx.guests`: one fills up, one walks to the shop, waits a while inside and comes back. */
+import type { Ctx } from '../../core/types'; import type { Guest } from '../../core/guests'; import type { Here } from './index'; import type { Cars, Stand } from './cars'; import { inside, type Station } from './places'; import { rnd } from './models';
+const MOST = { high: 6, mid: 4, low: 2 }, IN = 62, OUT = 76, SPEED = 1.25;
+interface Job { s: Station; g: Guest | null; seed: number; /** Metres in the world; first one stands by the car, last one at the shop's door. */ path: [number, number][]; yaw: number; up: number; at: number; act: 'stand' | 'go' | 'in' | 'back'; next: number; away: boolean; clip: string }
+const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+export class Folk {
+  jobs: Job[] = []; count = 0; private known = new Set<Station>(); private tick = 0; constructor(private ctx: Ctx, private cars: Cars) { }
+  private plan(s: Station, list: Stand[]) {
+    const free = (x: number, z: number, r: number) => !s.b.some(b => inside(b.p, x, z)) && !s.i.some(o => { const u = (x - o[0]) * Math.sin(o[2]) + (z - o[1]) * Math.cos(o[2]), v = (x - o[0]) * Math.cos(o[2]) - (z - o[1]) * Math.sin(o[2]); return Math.abs(u) < o[3] + r && Math.abs(v) < .58 + r; }) && !list.some(c => { const u = (x - c.x) * Math.sin(c.yaw) + (z - c.z) * Math.cos(c.yaw), v = (x - c.x) * Math.cos(c.yaw) - (z - c.z) * Math.sin(c.yaw); return Math.abs(u) < c.len / 2 + r && Math.abs(v) < c.wide / 2 + r; }), clear = (a: number[], b: number[]) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / .3); for (let k = 0; k <= n; k++) if (!free(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, .22)) return false; return true; };
+    list.forEach((c, k) => {
+      const i = s.i[c.i], S = Math.sin(i[2]), C = Math.cos(i[2]), seed = c.seed + 5; if (k === 0) { // on the island beside the pump, or behind the car
+        const wide = i[4] > 1 && i[5] > 3.2, a = wide ? c.at - Math.sign(c.at || 1) * .82 : c.at, v = wide ? c.e * .30 : c.e * .86, x = i[0] + S * a + C * v, z = i[1] + C * a - S * v, face = Math.atan2(c.x + S * .4 - x, c.z + C * .4 - z); if (wide) this.jobs.push({ s, g: null, seed, path: [[s.x + x, s.z + z]], yaw: face, up: .15, at: 0, act: 'stand', next: 0, away: false, clip: 'idle' }); return; }
+      const f = s.b.find(b => b.f.includes(2)), tail = c.len / 2 + .55, from: [number, number][] = [1, -1].flatMap(e => [.5, 0, -.5].map(q => [c.x + e * Math.sin(c.yaw) * tail + Math.cos(c.yaw) * q, c.z + e * Math.cos(c.yaw) * tail - Math.sin(c.yaw) * q] as [number, number])).filter(p => free(p[0], p[1], .2)); if (!f || !from.length) return;
+      const q = f.f.indexOf(2), n = f.p.length / 2, w = (q + 1) % n, dx = f.p[w * 2] - f.p[q * 2], dz = f.p[w * 2 + 1] - f.p[q * 2 + 1], L = Math.hypot(dx, dz), door: [number, number] = [(f.p[q * 2] + f.p[w * 2]) / 2 + dz / L * .75, (f.p[q * 2 + 1] + f.p[w * 2 + 1]) / 2 - dx / L * .75], mids: [number, number][] = s.i.flatMap(o => [1, -1].flatMap(e => [-1.2, 0, 1.2].map(r => [o[0] + Math.sin(o[2]) * e * (o[3] + 1.1) + Math.cos(o[2]) * r, o[1] + Math.cos(o[2]) * e * (o[3] + 1.1) - Math.sin(o[2]) * r] as [number, number])));
+      let best: [number, number][] | null = null, len = 1e9; for (const a of from) { if (clear(a, door)) { const l = Math.hypot(a[0] - door[0], a[1] - door[1]); if (l < len) { len = l; best = [a, door]; } } for (const m of mids) if (clear(a, m) && clear(m, door)) { const l = Math.hypot(a[0] - m[0], a[1] - m[1]) + Math.hypot(m[0] - door[0], m[1] - door[1]) + 1; if (l < len) { len = l; best = [a, m, door]; } } }
+      if (best && len < 45) this.jobs.push({ s, g: null, seed, path: best.map(p => [p[0] + s.x, p[1] + s.z]), yaw: Math.atan2(c.x - best[0][0], c.z - best[0][1]), up: 0, at: 0, act: 'stand', next: 0, away: false, clip: 'idle' });
+    });
+  }
+  gone(s: Station) { this.known.delete(s); for (let k = this.jobs.length - 1; k >= 0; k--) if (this.jobs[k].s === s) { this.leave(this.jobs[k]); this.jobs.splice(k, 1); } }
+  private leave(j: Job) { if (j.g) { this.ctx.guests!.drop(j.g); j.g = null; this.count--; } j.away = false; }
+  private play(j: Job, clip: string) { if (j.clip === clip) return; const G = this.ctx.guests!; j.clip = clip; G.play(j.g!, G.has(clip) ? clip : 'idle', .3); }
+  private point(j: Job): [number, number, number] { const p = j.path; let d = j.at; for (let k = 0; k + 1 < p.length; k++) { const dx = p[k + 1][0] - p[k][0], dz = p[k + 1][1] - p[k][1], l = Math.hypot(dx, dz); if (d <= l || k + 2 === p.length) { const t = Math.min(1, d / l); return [p[k][0] + dx * t, p[k][1] + dz * t, Math.atan2(dx, dz)]; } d -= l; } return [p[0][0], p[0][1], j.yaw]; }
+  frame(dt: number, here: Map<Station, Here>) {
+    const G = this.ctx.guests; if (!G?.ready) return; const c = this.ctx.camera.position, now = this.ctx.time, W = this.ctx.world;
+    for (const j of this.jobs) {
+      const g = j.g; if (!g) continue; const hide = j.away || j.act === 'in'; g.fade = Math.max(0, Math.min(1, g.fade + (hide ? -dt : dt) / .6)); if (j.away && g.fade <= 0) { this.leave(j); continue; }
+      if (j.act === 'stand') { g.yaw += turn(j.yaw - g.yaw) * Math.min(1, dt * 4); if (now > j.next) { if (j.path.length > 1 && rnd(j.seed, now | 0) < .6) { j.act = 'go'; j.at = 0; this.play(j, 'walk'); } else { const q = Math.random(); this.play(j, q < .4 ? 'idle' : q < .7 ? 'look' : 'take'); j.next = now + 4 + q * 7; } } }
+      else if (j.act === 'in') { if (now > j.next) { j.act = 'back'; this.play(j, 'walk'); } }
+      else { const len = j.path.reduce((l, p, k) => k ? l + Math.hypot(p[0] - j.path[k - 1][0], p[1] - j.path[k - 1][1]) : 0, 0), on = j.act === 'go' ? 1 : -1; j.at += on * SPEED * dt; if (j.at >= len) { j.at = len; j.act = 'in'; j.next = now + 14 + Math.random() * 22; } else if (j.at <= 0) { j.at = 0; j.act = 'stand'; j.next = now + 8 + Math.random() * 14; this.play(j, 'idle'); } const [x, z, y] = this.point(j); g.x = x; g.z = z; g.yaw += turn(y + (on < 0 ? Math.PI : 0) - g.yaw) * Math.min(1, dt * 6); g.y = W.ground(x, z).y; }
+    }
+    if (this.tick++ % 12) return; for (const [s, h] of here) if (h.d < 110 && !this.known.has(s)) { const l = this.cars.stands.get(s); if (l) { this.known.add(s); this.plan(s, l); } }
+    const most = MOST[this.ctx.quality]; let best: Job | null = null, d0 = IN; for (const j of this.jobs) { const p = j.path[0], d = Math.hypot(p[0] - c.x, p[1] - c.z); if (j.g) { if (d > OUT) j.away = true; } else if (d < d0) { d0 = d; best = j; } } if (this.count > most) { const j = this.jobs.find(j => j.g && !j.away); if (j) j.away = true; return; } if (!best || this.count >= most) return;
+    const j = best, start = j.path.length > 1 && rnd(j.seed, 2) < .5; j.at = 0; j.act = 'stand'; j.clip = 'idle'; const g = G.take({ seed: j.seed, role: 'driver', clip: 'idle', x: j.path[0][0], y: W.ground(j.path[0][0], j.path[0][1]).y + j.up, z: j.path[0][1], yaw: j.yaw }); if (!g) return; j.g = g; j.next = now + (start ? 1 : 5 + rnd(j.seed, 3) * 8); this.count++;
+  }
+}

@@ -1,0 +1,5 @@
+/** 16 bit WAV from channels of -1..1. */
+export const wav = (c, r) => { const n = c[0].length, k = c.length, b = Buffer.alloc(44 + n * k * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * k * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(k, 22); b.writeUInt32LE(r, 24); b.writeUInt32LE(r * k * 2, 28); b.writeUInt16LE(k * 2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * k * 2, 40); for (let i = 0; i < n; i++) for (let q = 0; q < k; q++) b.writeInt16LE(Math.max(-1, Math.min(1, c[q][i])) * 32767 | 0, 44 + (i * k + q) * 2); return b; };
+/** Hands the instruments of public/sound/band-*.m4a to shop.ts, as the page does. */
+import { execFileSync } from 'node:child_process'; import { readdirSync } from 'node:fs';
+export const teach = (root, learn) => { for (const f of readdirSync(root + 'public/sound')) if (/^band-.*m4a$/.test(f)) { const b = execFileSync('ffmpeg', ['-v', 'error', '-i', `${root}public/sound/${f}`, '-ac', '1', '-ar', '24000', '-f', 'f32le', '-'], { maxBuffer: 1 << 28 }); learn(f.slice(5, -4), new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))); } };

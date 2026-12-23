@@ -1,0 +1,11 @@
+node_modules
+dist
+raw
+shots
+.venv
+.git
+.DS_Store
+*.log
+pipeline
+docs
+tools/card/picture.jpg

@@ -1,0 +1,18 @@
+# Houses (`src/features/houses/`, `public/houses/`, `pipeline/x_houses.py`)
+Draws building kinds victorian, stucco, box, modern_res and shed: about 158,000 buildings, all from their real footprint, height, year and pavement.
+- `plan.ts`: footprint to fronts. Straightens each street wall, reads bays and door recesses out of the survey outline, finds the pavement height and how the floors divide the height.
+- `house.ts`: decides, draws nothing. Style by year (Italianate, Stick, Queen Anne, Edwardian, Sunset, Marina, Moderne, 50s box, modern, shed), colours, window kinds, what each strip of a front carries (`Col`) and the openings on the ground (`Gap`). `KNOWN`: Postcard Row's own colours, only seen if `landmarks` does not draw it.
+- `draw.ts`: draws a decided house, `full` (windows with reveals and casings, bays, cornices with brackets, stairs, porches, garages, balconies, fire escapes, gables, corner towers, roof things) or simple (bays, cornice, painted-on windows).
+- `emit.ts`: the mesh writer. 28 bytes a vertex: position, normal + shade, colour, `info` (surface, two numbers, seed), uv.
+- `paint.ts`: the palettes (body, trim, accent, sash). Change colours here; the order goes from quiet to bold, quiet districts only use the first 60 %.
+- `material.ts`: one material for everything solid, one for railings, one that only casts shadows. Clapboard, shingle, stucco, brick, tile and gravel from a texture array; glass with sash bars, rooms, curtains, blinds and night lamps (`ctx.u.night`) worked out in the shader. What a pane mirrors where the sky is hidden (the row of houses opposite, cars, the street): `across()` in `core/windows.ts`.
+- `index.ts`: tiles within `houses` in core/tiers.ts (42 / 85 / 150 m for low / mid / high) show the full houses, others the simple ones. The simple mesh always casts the shadows, pulled in 13 cm.
+- `pipeline/x_houses.py <folder of ambientCG zips, unpacked>` bakes `skin.webp` and `skin2.webp`.
+
+Army houses: in the Presidio and Fort Mason `house.ts` draws white stucco or brick barracks with hipped red roofs and windows on every side. Sheds (kind 9) downtown are kiosks of stone; sheds higher than 16 m are parts of towers and belong to `blocks`.
+Party walls: what stands well above the neighbour's roof has windows on most tall houses and on a third of the low ones (`plainWall` in `draw.ts`, `cover` in `plan.ts`). Open side walls have a row on the ground floor too where it is more than 2.2 m high, and low cellars (from 1.35 m) get small windows: such walls were blank along whole side streets.
+Panes by day: a fifth of the mirrored street even seen head-on (`back`), a little daylight in the room (`inside`), curtains or a blind in three of four; with less they looked like holes. Lit windows: a lamp stands somewhere in each room (`pool` in `material.ts`), curtains are bright round it and dim at the edges; one room in ten has the blue of a television. Porches carry turned spindles over a flat arch (`LACE`).
+Shops: where `trade > 0`, street walls stay flat and empty up to `min(4.2, h / 2)` above the highest pavement in front.
+Numbers: build 3-7 ms at lod 0 and 1-2 ms at lod 1 on a quiet machine; 68-249k triangles a tile at lod 0, 11-32k at lod 1; 0.2-0.8 ms of GPU a frame; 0.8 MB of downloads; up to 14 MB of vertices for the densest tile.
+Tuning: frontage choices are the `R(n) < p` odds in `divide()`; how dirty walls are is in the "weather" lines of `material.ts`; relief per surface is `LOOK`.
+Missing: real colours of single houses (only where OpenStreetMap has one), garden fences and walls, stairs that turn, wires and house numbers, roof decks.

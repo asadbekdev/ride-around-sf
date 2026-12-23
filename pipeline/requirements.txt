@@ -1,0 +1,8 @@
+# everything but x_heights.py, which says at its head what it needs
+numpy==2.5.5
+scipy==1.18.1
+shapely==2.2.0
+Pillow==13.0.0
+osmium==4.4.0
+requests==2.34.2
+mapbox_earcut==2.1.0

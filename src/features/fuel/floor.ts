@@ -1,0 +1,48 @@
+/** The floor of a station: cut out of the ground's own triangles, so that it fits every slope and kerb, and laid a hair's breadth nearer to the eye (material.ts). Corners know how much canopy is above them and where cars stop. On the page; a few milliseconds for a tile with a station, nothing for the others. */
+import type { Mesh, TileData } from '../../core/tile'; import { KERB, ROAD, WATER } from '../../core/tile'; import { AT } from './kit'; import sheet from './sheet.json'; import { glow } from './models'; import type { Station } from './places';
+export interface Ground { pos: Float32Array; nor: Int8Array; cls: Uint8Array; idx: Uint32Array | Uint16Array }
+/** Longest side of a triangle under a canopy. */ const FINE = 2.1;
+/** One flat picture or piece of floor: kind (0 asphalt, 1 concrete, 2 pavement), layer (0 floor, 1 painted or set into it), corners, picture. */
+interface Piece { kind: number; layer: number; p: [number, number, number, number, number, number]; /** u and v = a x + b z + c, in parts of the picture. */ uv: number[] | null }
+export function floor(g: Ground, t: TileData, list: Station[]): { mesh: Mesh | null; ramps: number[] } {
+  let v = 0, n = 0, room = 4096; let P = new Float32Array(room * 3), A = new Float32Array(room * 2), N = new Int8Array(room * 4), O = new Uint8Array(room * 4), K = new Uint8Array(room * 4), U = new Uint16Array(room * 2), I = new Uint32Array(room * 6); const ramps: number[] = [];
+  const more = () => { room *= 2; const up = (a: any, l: number) => { const b = new a.constructor(l); b.set(a); return b; }; P = up(P, room * 3); A = up(A, room * 2); N = up(N, room * 4); O = up(O, room * 4); K = up(K, room * 4); U = up(U, room * 2); I = up(I, room * 6); };
+  for (const s of list) {
+    const X = s.x - t.x0, Z = s.z - t.z0, R = s.r + 6, near: number[] = [], { pos, nor, cls, idx } = g; if (X < -R || Z < -R || X > 256 + R || Z > 256 + R) continue;
+    for (let k = 0; k < idx.length; k += 3) { const a = idx[k] * 3, c = cls[idx[k] * 4]; if (c === ROAD || c === WATER || Math.abs(pos[a] - X) > R || Math.abs(pos[a + 2] - Z) > R) continue; near.push(idx[k], idx[k + 1], idx[k + 2]); } if (!near.length) continue;
+    const { roof, panes } = glow(s), yaw = s.i[0]?.[2] ?? 0, C = Math.cos(yaw), S = Math.sin(yaw), pieces: Piece[] = s.t.map(q => ({ kind: q[0], layer: 0, p: q.slice(1) as Piece['p'], uv: null }));
+    /** A picture on the floor: middle, the way it points, width, length. */
+    const paint = (name: string, x: number, z: number, dx: number, dz: number, w: number, l: number, kind: number) => { const r = AT[name], rx = -dz, rz = dx, a = [x - rx * w / 2 - dx * l / 2, z - rz * w / 2 - dz * l / 2], b = [a[0] + rx * w, a[1] + rz * w], c = [b[0] + dx * l, b[1] + dz * l], d = [a[0] + dx * l, a[1] + dz * l], U = r[2] / sheet.w, V = r[3] / sheet.h, uv = [rx / w * U, rz / w * U, r[0] / sheet.w - (rx * a[0] + rz * a[1]) / w * U, -dx / l * V, -dz / l * V, (r[1] + r[3]) / sheet.h + (dx * a[0] + dz * a[1]) / l * V]; pieces.push({ kind, layer: 1, p: [a[0], a[1], b[0], b[1], c[0], c[1]], uv }, { kind, layer: 1, p: [a[0], a[1], c[0], c[1], d[0], d[1]], uv }); };
+    s.w.forEach(([x, z, nx, nz, , far], k) => { const e = far + 2.4, out = (k + (s.s & 1)) & 1; if (e < 9) paint('arrow', x + nx * e, z + nz * e, out ? -nx : nx, out ? -nz : nz, .95, 1.9, 0); }); if (s.l) for (let k = -1; k <= 1; k++) paint('lid', s.l[0] + S * k * 1.5, s.l[1] + C * k * 1.5, S, C, k ? .92 : .6, k ? .92 : .6, 0); if (s.w[0]) { const [x, z, nx, nz, , far] = s.w[0]; paint('grate', x + nx * (far + .7), z + nz * (far + .7), nx, nz, .55, .55, 0); }
+    const seen = new Map<number, number>(), put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, lamp: number, q: Piece) => {
+      const id = Math.round(x * 64) * 32768 + Math.round(z * 64), old = seen.get(id); if (old !== undefined) return old; seen.set(id, v); if (v + 8 > room) more(); const lx = x - X, lz = z - Z; P[v * 3] = x; P[v * 3 + 1] = y; P[v * 3 + 2] = z; A[v * 2] = lx * C - lz * S; A[v * 2 + 1] = lx * S + lz * C; N[v * 4] = nx; N[v * 4 + 1] = ny; N[v * 4 + 2] = nz; let f = 0, w = 0, u = 0;
+      for (let k = 0; k < roof.length; k += 4) { const dx = roof[k] - lx, dz = roof[k + 2] - lz, h = roof[k + 1], r = dx * dx + h * h + dz * dz; if (r < 300) f += h * h / (r * (r + .8)) * roof[k + 3]; } for (let k = 0; k < panes.length; k += 6) { const dx = panes[k] - lx, dz = panes[k + 2] - lz, r = dx * dx + 2.9 + dz * dz, e = -(dx * panes[k + 3] + dz * panes[k + 4]); if (e > 0 && r < 90) w += 1.7 * e / (r * (r + .5)) * panes[k + 5]; }
+      for (const i of s.i) { const c = Math.cos(i[2]), b = Math.sin(i[2]), ex = lx - i[0], ez = lz - i[1], across = Math.abs(ex * c - ez * b), way = Math.abs(ex * b + ez * c); u = Math.max(u, Math.exp(-(((across - 1.75) / .95) ** 2)) * Math.min(1, Math.max(0, 1.6 - way / (i[3] + 1)))); }
+      O[v * 4] = Math.sqrt(Math.min(1, f)) * 255; O[v * 4 + 1] = Math.sqrt(Math.min(1, w)) * 255; O[v * 4 + 2] = lamp; O[v * 4 + 3] = u * 255; K[v * 4] = q.kind; K[v * 4 + 1] = q.layer; K[v * 4 + 2] = s.s & 255; if (q.uv) { U[v * 2] = Math.min(1, Math.max(0, q.uv[0] * lx + q.uv[1] * lz + q.uv[2])) * 65535; U[v * 2 + 1] = Math.min(1, Math.max(0, q.uv[3] * lx + q.uv[4] * lz + q.uv[5])) * 65535; } return v++;
+    };
+    /** a, b, c: x y z nx ny nz lamp */
+    const fill = (a: number[], b: number[], c: number[], q: Piece, deep = 0) => {
+      const d = (p: number[], r: number[]) => (p[0] - r[0]) ** 2 + (p[2] - r[2]) ** 2, l = [d(a, b), d(b, c), d(c, a)], m = l[0] >= l[1] && l[0] >= l[2] ? 0 : l[1] >= l[2] ? 1 : 2; if (deep < 7 && l[m] > FINE * FINE) { const [e, f, o] = m === 0 ? [a, b, c] : m === 1 ? [b, c, a] : [c, a, b], h = e.map((k, i) => (k + f[i]) / 2); fill(e, h, o, q, deep + 1); fill(h, f, o, q, deep + 1); return; }
+      for (const p of [a, b, c]) I[n++] = put(p[0], p[1], p[2], p[3], p[4], p[5], p[6], q);
+    };
+    let last: Piece | null = null; for (const q of pieces) { if (!last || last.kind !== q.kind || last.layer || q.layer) seen.clear(); last = q;
+      const p = q.p.map((k, i) => k + (i & 1 ? Z : X)), turn = Math.sign((p[2] - p[0]) * (p[5] - p[1]) - (p[3] - p[1]) * (p[4] - p[0])); if (!turn) continue; const x0 = Math.min(p[0], p[2], p[4]), x1 = Math.max(p[0], p[2], p[4]), z0 = Math.min(p[1], p[3], p[5]), z1 = Math.max(p[1], p[3], p[5]);
+      for (let k = 0; k < near.length; k += 3) {
+        const a = near[k] * 3, b = near[k + 1] * 3, c = near[k + 2] * 3; if (Math.max(pos[a], pos[b], pos[c]) <= x0 || Math.min(pos[a], pos[b], pos[c]) >= x1 || Math.max(pos[a + 2], pos[b + 2], pos[c + 2]) <= z0 || Math.min(pos[a + 2], pos[b + 2], pos[c + 2]) >= z1 || Math.abs((pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]) - (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a])) < 1e-4) continue;
+        let poly = [near[k], near[k + 1], near[k + 2]].map(i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 4], nor[i * 4 + 1], nor[i * 4 + 2], Math.max(0, nor[i * 4 + 3]) * 2]);
+        for (let e = 0; e < 3 && poly.length > 2; e++) { const ax = p[e * 2], az = p[e * 2 + 1], bx = p[(e + 1) % 3 * 2], bz = p[(e + 1) % 3 * 2 + 1], side = (r: number[]) => ((bx - ax) * (r[2] - az) - (bz - az) * (r[0] - ax)) * turn, o: number[][] = []; poly.forEach((r, i) => { const w = poly[(i + 1) % poly.length], d = side(r), D = side(w); if (d >= 0) o.push(r); if (d >= 0 !== D >= 0) { const f = d / (d - D); o.push(r.map((m, j) => m + (w[j] - m) * f)); } }); poly = o; }
+        for (let e = 1; e < poly.length - 1; e++) fill(poly[0], poly[e], poly[e + 1], q);
+      }
+    }
+    // where the kerb has not been cut for a way in, a slope of asphalt leads up to it
+    s.w.forEach(([kx, kz, nx, nz, hw], number) => { seen.clear();
+      const x = X + kx, z = Z + kz; if (x < 0 || z < 0 || x >= 256 || z >= 256) return; const wx = t.x0 + x, wz = t.z0 + z; if (t.drop(wx + nx * .1, wz + nz * .1) > .05 || t.surface(wx - nx * .5, wz - nz * .5) !== ROAD || t.surface(wx + nx * .5, wz + nz * .5) === ROAD) return;
+      const w = Math.min(hw, 2.9), q: Piece = { kind: number & 1 ? 0 : 2, layer: 0, p: [0, 0, 0, 0, 0, 0], uv: null }, at = (along: number, into: number, up: number) => { const px = x - nz * along + nx * into, pz = z + nx * along + nz * into; return put(px, t.height(t.x0 + px, t.z0 + pz) + up, pz, nx * -30, 120, nz * -30, 0, q); }, out = .52, m = 6; ramps.push(wx, wz, nx, nz, w, out);
+      const lo: number[] = [], hi: number[] = []; for (let k = 0; k <= m; k++) { const a = -w + 2 * w * k / m, f = k === 0 || k === m; lo.push(at(a * 1.0, -out, .006)); hi.push(at(f ? a * .93 : a, .05, KERB + .004)); } for (let k = 0; k < m; k++) { I[n++] = lo[k]; I[n++] = hi[k + 1]; I[n++] = lo[k + 1]; I[n++] = lo[k]; I[n++] = hi[k]; I[n++] = hi[k + 1]; } for (const [k, e] of [[0, -1], [m, 1]]) { const a = at(e * w * 1.10, .02, .004); if (e < 0) I.set([a, hi[k], lo[k]], n); else I.set([a, lo[k], hi[k]], n); n += 3; }
+    });
+  }
+  if (!n) return { mesh: null, ramps };
+  // which way round each triangle lies
+  for (let k = 0; k < n; k += 3) { const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3; if ((P[b + 2] - P[a + 2]) * (P[c] - P[a]) - (P[b] - P[a]) * (P[c + 2] - P[a + 2]) < 0) { const q = I[k + 1]; I[k + 1] = I[k + 2]; I[k + 2] = q; } }
+  return { mesh: { attrs: { position: { array: P.slice(0, v * 3), size: 3 }, at: { array: A.slice(0, v * 2), size: 2 }, nor: { array: N.slice(0, v * 4), size: 4, norm: true }, own: { array: O.slice(0, v * 4), size: 4, norm: true }, tone: { array: K.slice(0, v * 4), size: 4, norm: true }, uv: { array: U.slice(0, v * 2), size: 2, norm: true } }, index: v < 65536 ? new Uint16Array(I.subarray(0, n)) : I.slice(0, n) }, ramps };
+}

@@ -1,0 +1,3 @@
+import * as THREE from 'three/webgpu'; import { attribute, pow, vec3 } from 'three/tsl'; import type { Feature } from '../../core/types'; import { geometry } from '../../core/mesh';
+const mat = new THREE.MeshStandardNodeMaterial({ roughness: .85 }); mat.colorNode = pow(attribute('color', 'vec4').xyz, vec3(2.2));
+export const feature: Feature = { name: 'buildings', tile(t) { const b = t.built.buildings; if (!b) return; const m = new THREE.Mesh(geometry(b.walls), mat); m.position.set(t.data.x0, 0, t.data.z0); m.castShadow = m.receiveShadow = true; return { object: m, dispose() { m.geometry.dispose(); } }; } };

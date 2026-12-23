@@ -1,0 +1,108 @@
+/** Fences, decks, bushes and what stands about in the back gardens of one tile: one mesh. Runs in the worker. What is where: core/yards.ts. */
+import { KERB, WATER, Grow, type Mesh, type TileData } from '../../core/tile'; import { rnd } from '../../core/shapes'; import { fences, fronts, plots, ready, yard, type Plot } from '../../core/yards';
+await ready;
+/** Where houses have their doors and garages: the front gardens lie between. */
+const plans: any = await Promise.all(Object.values(import.meta.glob('../houses/house.ts')).map(f => (f as any)())).then(m => m[0]?.House ? new m[0].House() : null).catch(() => null);
+/** Kinds of surface, see material.ts. */
+export const BOARDS = 0, SLATS = 1, PLAIN = 2, LEAF = 3, LATTICE = 4, CLOTH = 5, /** loose leaves over a hedge or a bush: a second skin, mostly holes */ TUFT = 6, /** the same two with smaller leaves, for bushes */ SPRIG = 7, TWIG = 8;
+type C3 = [number, number, number];
+/** Wood as it weathers, linear: grey cedar twice, brown, redwood, new cedar, dark stain, white and green paint. */
+const WOODS: C3[] = [[.25, .225, .195], [.2, .172, .142], [.165, .108, .07], [.215, .1, .056], [.38, .235, .12], [.075, .054, .042], [.6, .585, .54], [.15, .19, .155]], WALLS: C3[] = [[.6, .55, .46], [.52, .5, .46], [.46, .35, .26], [.62, .6, .57], [.35, .37, .36]];
+const GREENS: C3[] = [[.07, .125, .038], [.09, .15, .045], [.11, .145, .065], [.055, .105, .042], [.135, .165, .07], [.15, .17, .115], [.085, .14, .034]], CLOTHS: C3[] = [[.62, .57, .47], [.5, .08, .05], [.05, .15, .11], [.07, .14, .3], [.6, .33, .08], [.16, .16, .165]];
+/** Round bodies for bushes: corners on the ball, faces. */
+const ball = (rows: number, n: number) => { const p: C3[] = [], f: number[] = []; for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) { const a = r / rows * 1.45 - .12, b = (k + r * .5) / n * 6.2832; p.push([Math.cos(a) * Math.cos(b), Math.sin(a), Math.cos(a) * Math.sin(b)]); } p.push([0, 1, 0]); for (let r = 0; r < rows - 1; r++) for (let k = 0; k < n; k++) { const a = r * n + k, b = r * n + (k + 1) % n; f.push(a, a + n, b, b, a + n, b + n); } for (let k = 0; k < n; k++) f.push((rows - 1) * n + k, rows * n, (rows - 1) * n + (k + 1) % n); return { p, f }; };
+/** By the street large and small, in the back gardens large and small, far off. */
+const FRONT = ball(5, 9), LOW = ball(4, 7), FINE = ball(3, 8), SMALL = ball(2, 6), ROUGH = ball(2, 4);
+/** A clipped hedge cut across: from the foot of one side over the top to the foot of the other; across (1 = half its width), up (1 = its height). */
+const cut = (p: [number, number][], w: number, h: number) => p.map(([c, y], k) => { const a = p[Math.max(0, k - 1)], b = p[Math.min(p.length - 1, k + 1)], x = -(b[1] - a[1]) * h, z = (b[0] - a[0]) * w, l = Math.hypot(x, z) || 1; return { c, y, nc: x / l, ny: z / l }; });
+const TRIM = cut([[-.86, 0], [-.98, .3], [-1, .7], [-.8, .92], [-.3, 1], [.3, 1], [.8, .92], [1, .7], [.98, .3], [.86, 0]], .3, 1.8), BLOCK = cut([[-.92, 0], [-1, .68], [-.72, .97], [.72, .97], [1, .68], [.92, 0]], .3, 1.8);
+class Pen {
+  P = new Grow<Float32Array>(Float32Array, 24000); N = new Grow<Int8Array>(Int8Array, 32000); U = new Grow<Float32Array>(Float32Array, 16000); C = new Grow<Uint8Array>(Uint8Array, 32000); I = new Grow<Uint32Array>(Uint32Array, 24000); n = 0; col: C3 = [.2, .2, .2]; kind = 0;
+  dot(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, shade = 1) { const c = this.col, g = (q: number) => Math.min(255, Math.sqrt(Math.min(1, q * shade)) * 255 + .5) | 0; this.P.push(x, y, z); this.N.push(nx * 127, ny * 127, nz * 127, 0); this.U.push(u, v); this.C.push(g(c[0]), g(c[1]), g(c[2]), this.kind); return this.n++; }
+  /** Four corners in turn, seen from the side n points to. */
+  quad(a: number[], b: number[], c: number[], d: number[], n: number[], u0: number, v0: number, u1: number, v1: number) { const s = this.n; this.dot(a[0], a[1], a[2], n[0], n[1], n[2], u0, v0); this.dot(b[0], b[1], b[2], n[0], n[1], n[2], u1, v0); this.dot(c[0], c[1], c[2], n[0], n[1], n[2], u1, v1); this.dot(d[0], d[1], d[2], n[0], n[1], n[2], u0, v1); const e = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), f = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), g = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (e * n[0] + f * n[1] + g * n[2] > 0) this.I.push(s, s + 1, s + 2, s, s + 2, s + 3); else this.I.push(s, s + 2, s + 1, s, s + 3, s + 2); }
+  /** A box round (x, z), l long along (ux, uz) and w wide, from y0 to y1 (y2: at its far end); sides: 1 ends, 2 long sides (16: only the first, 32: only the second), 4 top, 8 bottom. */
+  box(x: number, z: number, ux: number, uz: number, l: number, w: number, y0: number, y1: number, sides = 7, u = 0, v = 0) {
+    const hx = ux * l / 2, hz = uz * l / 2, wx = -uz * w / 2, wz = ux * w / 2, p = (a: number, b: number, y: number) => [x + hx * a + wx * b, y, z + hz * a + wz * b];
+    if (sides & 2) for (const s of [1, -1]) if (!(sides & (s > 0 ? 32 : 16))) this.quad(p(-1, s, y0), p(1, s, y0), p(1, s, y1), p(-1, s, y1), [-uz * s, 0, ux * s], u, v, u + l, v + y1 - y0); if (sides & 1) for (const s of [1, -1]) this.quad(p(s, -1, y0), p(s, 1, y0), p(s, 1, y1), p(s, -1, y1), [ux * s, 0, uz * s], u, v, u + w, v + y1 - y0);
+    if (sides & 4) this.quad(p(-1, -1, y1), p(1, -1, y1), p(1, 1, y1), p(-1, 1, y1), [0, 1, 0], u, 9, u + l, 9 + w); if (sides & 8) this.quad(p(-1, -1, y0), p(1, -1, y0), p(1, 1, y0), p(-1, 1, y0), [0, -1, 0], u, 9, u + l, 9 + w);
+  }
+  /** A clipped hedge from (x0, z0) to (x1, z1): follows the ground, bulges and sags, its edges round, its ends closed. */
+  hedge(x0: number, z0: number, x1: number, z1: number, wide: number, H: number, high: (x: number, z: number) => number, id: number, fine: boolean) {
+    const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L, P = fine ? TRIM : BLOCK, m = P.length, n = Math.max(2, Math.ceil(L / (fine ? .42 : .95))), soft = (k: number, q: number) => { const a = Math.floor(k), f = k - a, e = f * f * (3 - 2 * f); return (rnd(id, q + a) * (1 - e) + rnd(id, q + a + 1) * e) * 2 - 1; };
+    // stations: the two at each end draw the hedge in
+    const at: [number, number, number][] = [[-.05, .74, -1], [.1, .96, -.5]]; for (let k = 1; k < n; k++) at.push([k / n * L, 1, 0]); at.push([L - .1, .96, .5], [L + .05, .74, 1]);
+    for (const skin of fine ? [0, 1] : [0]) {
+      const s = this.n; this.kind = skin ? TUFT : LEAF;
+      at.forEach(([o, k, e], q) => {
+        const x = x0 + ux * o, z = z0 + uz * o, y = high(x, z), w = wide / 2 * k * (1 + .17 * soft(o * .9, 100)), h = H * (.93 + .07 * k) * (1 + .035 * soft(o * .7, 300));
+        P.forEach((p, j) => { const f = Math.sqrt(1 - Math.min(.8, Math.abs(e) * .8)), b = (rnd(id, 500 + q * 16 + j) - .5) * (fine ? .085 : .06) + skin * .05, c = p.c * w + p.nc * b, v = Math.max(p.y ? .1 : -.12, p.y * h + p.ny * b), nx = -uz * p.nc * f + ux * e, nz = ux * p.nc * f + uz * e, l = Math.hypot(nx, nz, p.ny * f) || 1; this.dot(x - uz * c + ux * e * b, y + v, z + ux * c + uz * e * b, nx / l, p.ny * f / l, nz / l, o + id % 50, v + j * .01, (.5 + .5 * Math.min(1, p.y * 1.25)) * (.93 + .14 * rnd(id, 900 + q * 16 + j))); });
+      });
+      for (let q = 0; q + 1 < at.length; q++) for (let j = 0; j + 1 < m; j++) { const a = s + q * m + j, b = a + m; this.I.push(a, a + 1, b, b, a + 1, b + 1); }
+      for (const q of [0, at.length - 1]) { const [o, , e] = at[q], x = x0 + ux * (o + e * .04), z = z0 + uz * (o + e * .04), i = this.dot(x, high(x, z) + H * .5, z, ux * e, 0, uz * e, o + id % 50, H * .5, .85); for (let j = 0; j + 1 < m; j++) { const a = s + q * m + j; if (e < 0) this.I.push(i, a + 1, a); else this.I.push(i, a, a + 1); } }
+    }
+  }
+  /** A bush: a few round heads grown into one; `skin`: with loose leaves over it. */
+  bush(x: number, y: number, z: number, r: number, h: number, id: number, fine: boolean, bloom = 0, skin = false) {
+    const b = !fine ? ROUGH : skin ? r > .36 ? FRONT : LOW : r > .7 ? FINE : SMALL, turn = rnd(id, 40) * 6.28, heads = fine ? [0, 1, 2, 3, 4].map(k => { const a = turn + k * 1.2566 + rnd(id, 60 + k), e = k ? .15 + .75 * rnd(id, 70 + k) : 1.3, c = Math.cos(e); return [Math.cos(a) * c, Math.sin(e), Math.sin(a) * c, .8 + .32 * rnd(id, 80 + k)]; }) : [];
+    for (const over of skin ? [0, .04] : [0]) {
+      const s = this.n; this.kind = (over ? TWIG : SPRIG) + 16 * bloom;
+      b.p.forEach((p, k) => { let m = fine ? .66 : .9 + .2 * rnd(id, 41 + k); for (const q of heads) { const d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2]; if (d > .55) m = Math.max(m, .66 + (q[3] - .5) * ((d - .55) / .45) ** .6); } m *= .95 + .1 * rnd(id, 90 + k); const px = p[0] * (m * r + over), pz = p[2] * (m * r + over), py = p[1] * (m * h + over); this.dot(x + px, y + py, z + pz, p[0], p[1] * .8 + .2, p[2], px + pz * .7 + id % 97, py + pz * .4, (.55 + .5 * Math.max(0, p[1])) * (.4 + .6 * m)); });
+      for (const f of b.f) this.I.push(s + f);
+    }
+  }
+}
+export function build(t: TileData, lod: 0 | 1): Mesh | null {
+  const y = yard(t.i, t.j, t.a); if (!y && lod) return null; const p = new Pen(), near = lod === 0, high = (x: number, z: number) => t.height(t.x0 + x, t.z0 + z) + KERB, tint = (c: C3, k: number): C3 => [c[0] * k, c[1] * k, c[2] * k];
+  // --- fences: near by panel after panel on posts, stepped down the hill; further off long pieces that follow it
+  for (const f of y ? fences(y) : []) {
+    const L = Math.hypot(f.x1 - f.x0, f.z1 - f.z0); if (L < .3) continue; const ux = (f.x1 - f.x0) / L, uz = (f.z1 - f.z0) / L, r = (k: number) => rnd(f.id, k), m = Math.max(1, near ? Math.round(L / 2.4) : Math.ceil(L / 8)), H = f.high, u0 = r(1) * 90;
+    const wall = f.look === 6 && (f.street || r(2) < .6), green = !wall && f.look === 7, slats = f.look === 3, lattice = f.look === 4, wood = f.look === 5 ? r(3) < .6 ? 6 : r(3) < .8 ? 7 : 5 : slats ? r(3) < .6 ? 4 : 5 : [0, 1, 2, 3, 0, 1][r(3) * 6 | 0], base = wall ? WALLS[r(4) * 5 | 0] : green ? GREENS[r(4) * 7 | 0] : tint(WOODS[wood], .82 + .36 * r(5)), thick = wall ? .18 : green ? .45 + .3 * r(6) : .045; let ha = high(f.x0, f.z0);
+    if (near && green) { p.col = base; p.hedge(f.x0, f.z0, f.x1, f.z1, thick, H, high, f.id, f.street); continue; }
+    for (let k = 0; k < m; k++) {
+      const a = k / m, b = (k + 1) / m, x0 = f.x0 + (f.x1 - f.x0) * a, z0 = f.z0 + (f.z1 - f.z0) * a, x1 = f.x0 + (f.x1 - f.x0) * b, z1 = f.z0 + (f.z1 - f.z0) * b, hb = high(x1, z1), l = L / m, lo = Math.min(ha, hb) - .12, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, u = u0 + a * L; p.col = base;
+      if (near) {
+        const top = (ha + hb) / 2 + H; if (wall) { p.kind = PLAIN; p.box(cx, cz, ux, uz, l, thick, lo, top, 7, u); p.col = tint(base, .85); p.box(cx, cz, ux, uz, l + .04, thick + .08, top, top + .07, 15, u); }
+        else {
+          p.kind = slats ? SLATS : BOARDS; const cut = lattice ? .4 : 0; p.box(cx, cz, ux, uz, l, thick, lo, top - cut, 6, u); if (lattice) { p.kind = LATTICE; p.box(cx, cz, ux, uz, l, .03, top - cut + .04, top, 2, u); p.kind = PLAIN; p.box(cx, cz, ux, uz, l, .09, top, top + .04, 15, u); p.box(cx, cz, ux, uz, l, .06, top - cut, top - cut + .04, 14, u); }
+          p.kind = PLAIN; p.col = tint(base, .8); p.box(x0, z0, ux, uz, .1, .1, lo, top + .07, 7, u); if (k === m - 1) p.box(x1, z1, ux, uz, .1, .1, lo, top + .07, 7, u); const s = r(7) < .5 ? 1 : -1; if (!slats) for (const v of [.35, H - .35 - cut]) p.box(cx - uz * s * .045, cz + ux * s * .045, ux, uz, l, .045, lo + .12 + v, lo + .12 + v + .09, s > 0 ? 22 : 38, u);
+        }
+      } else {
+        p.kind = green ? LEAF : wall ? PLAIN : slats ? SLATS : BOARDS; const wx = -uz * thick / 2, wz = ux * thick / 2, q = (e: number, s: number, h: number) => [(e ? x1 : x0) + wx * s, h, (e ? z1 : z0) + wz * s]; for (const s of [1, -1]) p.quad(q(0, s, ha - .15), q(1, s, hb - .15), q(1, s, hb + H), q(0, s, ha + H), [-uz * s, 0, ux * s], u, 0, u + l, H); p.quad(q(0, -1, ha + H), q(1, -1, hb + H), q(1, 1, hb + H), q(0, 1, ha + H), [0, 1, 0], u, 9, u + l, 9 + thick);
+      } ha = hb;
+    }
+  }
+  // --- gardens
+  const G = y ? plots(y) : []; for (let k = 0; k < (y?.own ?? 0); k++) garden(p, G[k], near, high, (x, z) => x >= -20 && z >= -20 && x < 276 && z < 276 && t.surface(t.x0 + Math.min(255.9, Math.max(.1, x)), t.z0 + Math.min(255.9, Math.max(.1, z))) === 2);
+  // --- in front of the houses: bushes along the wall where there is a bed
+  if (near) for (const f of fronts(t, plans)) { if (f.what !== 8 && f.what !== 7) continue; for (let o = f.a + .35, k = 0; o < f.b - .2; k++) { const id = f.id * 61 + k, R = .26 + .3 * rnd(id, 1) ** 1.5, c = Math.min(f.deep - .3, .4 + (f.deep - .8) * rnd(id, 2)), x = f.x + f.ux * o + f.nx * c, z = f.z + f.uz * o + f.nz * c; if (rnd(id, 3) < .8 && c > .2) { p.col = GREENS[rnd(id, 5) * 7 | 0]; p.bush(x, high(x, z) - .05, z, R, R * (1.1 + 1.2 * rnd(id, 6)), id, true, rnd(id, 7) < .3 ? 1 + (rnd(id, 8) * 5 | 0) : 0, true); } o += .45 + R * 1.1; } }
+  if (!p.n) return null; return { attrs: { position: { array: p.P.done(), size: 3 }, normal: { array: p.N.done(), size: 4, norm: true }, uv: { array: p.U.done(), size: 2 }, tint: { array: p.C.done(), size: 4 } }, index: p.I.done() };
+}
+function garden(p: Pen, g: Plot, near: boolean, high: (x: number, z: number) => number, free: (x: number, z: number) => boolean) {
+  const r = (k: number) => rnd(g.id, k + 100), X = (s: number, c: number) => g.x + g.ux * s + g.vx * c, Z = (s: number, c: number) => g.z + g.uz * s + g.vz * c, H = (s: number, c: number) => high(X(s, c), Z(s, c)); let floor = 0; const mid = (g.a + g.b) / 2, w = g.b - g.a;
+  /** A box: s, c its middle; ds along the garden, dc across. */
+  const box = (s: number, c: number, ds: number, dc: number, y0: number, y1: number, sides = 7) => p.box(X(s, c), Z(s, c), g.ux, g.uz, ds, dc, y0, y1, sides, s + g.id % 50, 0);
+  if (g.patio === 2) {      // a deck
+    const c: C3 = WOODS[[0, 1, 2, 3, 4][r(1) * 5 | 0]], k = .85 + .3 * r(2), wood: C3 = [c[0] * k, c[1] * k, c[2] * k], s0 = -.1, s1 = g.out, lo = Math.min(H(s1, g.a), H(s1, g.b), H(0, g.a), H(0, g.b)), top = Math.max(H(0, g.a), H(0, g.b), H(0, mid), H(s1, g.a), H(s1, g.b)) + .12 + r(3) * .75; floor = top; p.col = wood; p.kind = SLATS; p.quad([X(s0, g.a), top, Z(s0, g.a)], [X(s1, g.a), top, Z(s1, g.a)], [X(s1, g.b), top, Z(s1, g.b)], [X(s0, g.b), top, Z(s0, g.b)], [0, 1, 0], 0, g.a + 40, s1 - s0, g.b + 40);
+    p.kind = BOARDS; p.col = [wood[0] * .7, wood[1] * .7, wood[2] * .7]; box((s0 + s1) / 2, g.a, s1 - s0, .04, lo - .2, top, 2); box((s0 + s1) / 2, g.b, s1 - s0, .04, lo - .2, top, 2); box(s1, mid, .04, w, lo - .2, top, 1);
+    const drop = top - Math.min(H(s1 + .6, g.a), H(s1 + .6, g.b)), stair = Math.min(1.3, w * .5), sc = r(4) < .5 ? g.a + stair / 2 : g.b - stair / 2, steps = Math.min(7, Math.max(1, Math.round(drop / .18)) - 1); p.kind = SLATS; if (near) for (let q = 0; q < steps; q++) { const s = s1 + .14 + q * .27, y = top - (q + 1) * drop / (steps + 1); box(s, sc, .28, stair, H(s, sc) - .1, y, 7); }
+    if (drop > .55) { const rail = (s: number, c: number, ds: number, dc: number) => { p.kind = PLAIN; p.col = r(5) < .3 ? [.55, .54, .5] : wood; box(s, c, ds, dc, top + .92, top + .98, 15); if (near) { const L = Math.max(ds, dc), n = Math.max(1, Math.round(L / 1.6)); for (let q = 0; q <= n; q++) { const o = (q / n - .5) * (L - .08); box(s + (ds > dc ? o : 0), c + (ds > dc ? 0 : o), .08, .08, top, top + .95, 3); } p.kind = CLOTH; p.col = [.05, .05, .05]; for (const h of [.22, .4, .58, .76]) box(s, c, ds > dc ? ds : .015, ds > dc ? .015 : dc, top + h, top + h + .015, 7); } }; rail(s1 / 2, g.a + .04, s1, .06); rail(s1 / 2, g.b - .04, s1, .06); const a = sc < mid ? g.a + stair : g.a, b = sc < mid ? g.b : g.b - stair; if (b - a > .5) rail(s1 - .03, (a + b) / 2, .06, b - a); }
+  }
+  const at = (s: number, c: number) => floor && s < g.out ? floor : H(s, c) + (g.patio === 1 && s < g.out ? .01 : 0), clear = (s: number, c: number) => free(X(s, c), Z(s, c));
+  // a table and chairs, a parasol, deck chairs
+  if (g.patio && w > 2.6 && g.out > 2) {
+    const q = r(10), s = g.out * .55, c = g.a + w * (.35 + .3 * r(11)); if (q < .5 && clear(s, c)) {
+      const y = at(s, c), wood: C3 = r(12) < .5 ? [.2, .12, .07] : r(12) < .75 ? [.5, .49, .47] : [.06, .06, .065]; if (near) { p.kind = PLAIN; p.col = wood; box(s, c, .85, 1.4, y + .7, y + .75, 15); box(s, c, .5, .9, y, y + .7, 3); for (const [a, b] of [[-.75, -.35], [-.75, .35], [.75, -.35], [.75, .35]]) { box(s + a, c + b, .42, .44, y + .4, y + .45, 15); box(s + a, c + b, .34, .36, y, y + .4, 3); box(s + a * 1.26, c + b, .04, .44, y + .45, y + .88, 7); } }
+      if (r(13) < .5) { p.kind = CLOTH; p.col = CLOTHS[r(14) * 6 | 0]; const R = 1.35 + .3 * r(15), n = 8, cx = X(s, c), cz = Z(s, c), i = p.n; for (let k = 0; k < n; k++) { const a = k / n * 6.2832; p.dot(cx + Math.cos(a) * R, y + 2.1, cz + Math.sin(a) * R, Math.cos(a) * .35, .93, Math.sin(a) * .35, k, 0, k & 1 ? .9 : 1); } p.dot(cx, y + 2.6, cz, 0, 1, 0, 0, 1, 1.05); for (let k = 0; k < n; k++) p.I.push(i + k, i + n, i + (k + 1) % n, i + k, i + (k + 1) % n, i + n); if (near) { p.kind = PLAIN; p.col = [.4, .38, .34]; box(s, c, .05, .05, y, y + 2.55, 3); } }
+    } else if (q < .68 && near) for (const o of [-.5, .5]) { const y = at(s, c + o); p.kind = PLAIN; p.col = r(12) < .5 ? [.55, .54, .52] : [.22, .13, .07]; box(s + .2, c + o, 1.2, .6, y + .28, y + .34, 15); box(s - .55, c + o, .4, .6, y + .34, y + .7, 15); box(s, c + o, 1.3, .5, y, y + .28, 3); } }
+  // a shed, raised beds, a trampoline, a hot tub: one of them at most
+  const q = r(20), side = r(21) < .5 ? -1 : 1; if (g.deep > 7 && g.half > 2.3) {
+    if (q < .17) { const ds = 1.7 + .9 * r(22), dc = 1.9 + 1.1 * r(23), s = g.deep - ds / 2 - .5, c = side * (g.half - dc / 2 - .5); if (clear(s - ds / 2, c - dc / 2) && clear(s + ds / 2, c + dc / 2) && clear(s, c)) { const y = Math.max(H(s - ds / 2, c), H(s + ds / 2, c)), lo = Math.min(H(s, c - dc / 2), H(s, c + dc / 2), y) - .2, h = 2 + .3 * r(24), k = WOODS[r(25) * 8 | 0], e = .14; p.kind = BOARDS; p.col = k; box(s, c, ds, dc, lo, y + h, 3); const up = .5, A = (a: number, b: number, yy: number) => [X(s + a, c + b), yy, Z(s + a, c + b)]; p.kind = PLAIN; p.col = r(26) < .5 ? [.12, .115, .11] : [.2, .13, .1]; const n = Math.hypot(up, dc / 2); for (const o of [-1, 1]) p.quad(A(-ds / 2 - e, o * (dc / 2 + e), y + h - .08), A(ds / 2 + e, o * (dc / 2 + e), y + h - .08), A(ds / 2 + e, 0, y + h + up), A(-ds / 2 - e, 0, y + h + up), [g.vx * o * up / n, dc / 2 / n, g.vz * o * up / n], 0, 0, ds, 1); p.kind = BOARDS; p.col = k; for (const o of [-1, 1]) { const i = p.n, nx = g.ux * o, nz = g.uz * o; for (const [b, yy] of [[-dc / 2, y + h], [dc / 2, y + h], [0, y + h + up]]) { const v = A(o * ds / 2, b, yy); p.dot(v[0], v[1], v[2], nx, 0, nz, b + 20, yy - lo); } p.I.push(i, i + 1, i + 2, i, i + 2, i + 1); } if (near) { p.kind = PLAIN; p.col = [k[0] * .6, k[1] * .6, k[2] * .6]; box(s - ds / 2 - .02, c, .04, .9, y - .05, y + 1.85, 5); } } }
+    else if (q < .34) { const n = 2 + (r(22) * 3 | 0); for (let k = 0; k < n; k++) { const s = g.deep - 1.4 - k * 1.7, c = side * (g.half - 1.9); if (s < g.out + 1 || !clear(s, c)) break; const y = H(s, c); p.kind = BOARDS; p.col = WOODS[4]; box(s, c, 1.05, 2, y - .1, y + .32, 3); p.kind = LEAF; p.col = GREENS[r(30 + k) * 7 | 0]; box(s, c, .98, 1.92, y, y + .3 + .25 * r(35 + k), 7); } }
+    else if (q < .41) { const s = g.out + (g.deep - g.out) * .55, c = side * Math.max(0, g.half - 2.3); if (g.deep - g.out > 4 && clear(s, c)) { const y = H(s, c) + .75, R = 1.45, n = 14, cx = X(s, c), cz = Z(s, c), ring = (a: number, b: number, col: C3) => { p.col = col; const i = p.n; for (let k = 0; k < n; k++) { const v = k / n * 6.2832; for (const d of [a, b]) p.dot(cx + Math.cos(v) * d, y, cz + Math.sin(v) * d, 0, 1, 0, 0, 0); } for (let k = 0; k < n; k++) { const e = i + k * 2, f = i + (k + 1) % n * 2; p.I.push(e, f, e + 1, e + 1, f, f + 1); } }; p.kind = CLOTH; ring(0, R - .25, [.02, .02, .022]); ring(R - .25, R, r(22) < .6 ? [.04, .12, .42] : [.08, .3, .1]); if (near) for (let k = 0; k < 6; k++) { const v = k / 6 * 6.2832; p.col = [.35, .36, .37]; p.box(cx + Math.cos(v) * R, cz + Math.sin(v) * R, 1, 0, .05, .05, y - .9, y + 1.7, 3); } } }
+    else if (q < .46 && g.patio) { const s = g.out + 1.1, c = side * (g.half - 1.5); if (clear(s, c)) { const y = H(s, c); p.kind = BOARDS; p.col = WOODS[2]; box(s, c, 1.9, 1.9, y - .2, y + .85, 3); p.kind = CLOTH; p.col = r(22) < .5 ? [.04, .12, .14] : [.2, .14, .1]; box(s, c, 1.9, 1.9, y, y + .87, 4); } }
+  }
+  // bushes along the fences, thick where there is a bed
+  const row = (n: number, bed: number, len: number, put: (o: number) => [number, number], k0: number) => { const step = bed ? 1.15 : 2.7; for (let k = 0, o = .6 + r(k0) * step; o < len - .3; k++, o += step * (.7 + .6 * r(k0 + k * 3 + 1))) { const v = r(k0 + k * 3 + 2), id = g.id * 131 + k0 * 17 + k; if (v > (bed ? .86 : .4) || !near && v > (bed ? .5 : .2)) continue; const [s, c] = put(o); if (s < .5 || floor && s < g.out + .4 && c > g.a - .3 && c < g.b + .3 || !clear(s, c)) continue; const R = (bed ? .38 : .45) + .5 * rnd(id, 1) ** 1.6, tall = R * (1 + 1.1 * rnd(id, 2)), bloom = rnd(id, 3) < .16 ? 1 + (rnd(id, 4) * 5 | 0) : 0; p.col = GREENS[rnd(id, 5) * 7 | 0]; p.bush(X(s, c), H(s, c) - .06, Z(s, c), near ? R * 1.1 : R * 1.15, tall, id, near, bloom); } };
+  row(0, g.left, g.deep, o => [o, -g.half + .3 + (g.left || .4) * .5], 200); row(1, g.right, g.deep, o => [o, g.half - .3 - (g.right || .4) * .5], 300); row(2, g.end, g.half * 2, o => [g.deep - .3 - (g.end || .4) * .5, o - g.half], 400);
+}

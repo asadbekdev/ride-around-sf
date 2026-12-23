@@ -1,0 +1,4 @@
+/** What the start still waits for, part by part. The title script (public/journey/early.js) watches the list: if nothing new comes for long, or a part breaks, it offers to try again and reports which part it was. */
+export interface Start { wait(part: string): void; got(part: string, error?: unknown): void; /** What was waited for so far is here; `all`: everything, only the flight goes on. */ clear(all?: boolean): void; /** The start is over. */ here(): void; /** Goes no further. */ fail(error?: unknown): void; engine?: string; visit?: string; tell?: (name: string, facts: Record<string, string | number | boolean>, last?: boolean) => void }
+export const start = () => (window as any).journeyTitle as Start | undefined;
+export function part<P>(name: string, p: PromiseLike<P> | P): Promise<P> { start()?.wait(name); return Promise.resolve(p).then(v => { start()?.got(name); return v; }, e => { start()?.got(name, e ?? 'unknown'); throw e; }); }

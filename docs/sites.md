@@ -1,0 +1,15 @@
+# Building sites
+
+35 large sites (hole, skeleton, half-clad house) and 216 places with small jobs (scaffold, skip, toilet, timber, sand bags, van), as San Francisco has them now.
+
+**Refresh** (any time; the city itself is not rebuilt): `.venv/bin/python pipeline/x_sites.py`. Fetches the city's list (DataSF 6jgi-cpb4, storeys from the permits i98e-djp9), 2 to 4 minutes; `--kept` works from `raw/sites.json` without the net. Writes `public/sites/sites.json` and `src/features/sites/taken.json` (stock houses that go, near and far). Run it again after changes to houses, shops, blocks or ground data. Only address, storeys, homes, area and dates are asked for: no names, contacts or descriptions.
+**What was seen** stands in the table `SEEN` in x_sites.py: day, and `dig`, `foundation`, a number of storeys, `top`, `inside` or `stopped`, with the source beside it. Update it from the news; the script works out how far the site is today (about three weeks a storey, two for towers).
+
+**Known** (`sure` 2: 10 sites; 1: only the stage, 2 sites): 300 De Haro topped out (SF Standard, 2 Dec 2026), 1515 South Van Ness (24 Mar) and 160 Freelon (30 Apr) topped out, 750 Golden Gate, 850 Turk, 811 Valencia, 1501 Sunnydale, 3300 Mission, 3637 Sacramento (rooms being fitted, by inspection), 50 First a stopped hole; UCSF Parnassus in steel, 30 Van Ness on hold.
+**Estimated** (`sure` 0: 23): all others, from the last inspection or the start of the permit and the storeys, among them 1123 Sutter (8th of 22 storeys in June, drawn at 20), 967 Mission, 2970 16th, 1687 Market, 2918 Mission. How much of a front is on, colours, cranes, sheds, hoardings and everything about the small jobs are made up; only their addresses are real.
+**Not drawn**: 1652 Sunnydale, 2095 Jerrold, 1310 Junipero Serra, Hunters View, Pier 70, the Power Station (no lot of ours fits). 960 Howard stands as a finished house with a scaffold. Trees and parked cars that the city data puts on a lot stay.
+
+**Files** in `src/features/sites/`: `build.ts` (worker) calls `yard.ts` (hoarding, gate, covered walkway, pit, machines), `frame.ts` (the house), `scaffold.ts`, `kit.ts` (cranes, excavator, skip, ...), all with the pen of `pen.ts`. `material.ts` moves cranes and excavator in the vertex shader and widens thin bars with distance; `far.ts` is the one mesh for the whole city beyond the tiles; `crew.ts` asks for workers (07:00 to 16:45), `vans.ts` puts vans into kerb spaces. `places.ts` is for others: `sites`, `load()`, `working(hour)`.
+**Pictures** `public/sites/skin.webp`, `signs.webp`: own work, `.venv/bin/python tools/sites/sheet.py`. `tools/sites/map.py` draws a map to check lots, `tools/sites/fronts.mjs` lists the house fronts for x_sites.py.
+**Rules kept by the script**: lots end behind the pavement, nothing in the road, walkways 1.8 to 2.5 m wide that end in the open; if a neighbour juts out, the hoarding stands in line with it.
+**Cost** (high, beside 967 Mission and 1123 Sutter): 0.1 ms GPU, under 0.05 ms CPU per frame, 9 to 11 draws and 3.5 in the shadows, 1 draw from afar; 0.23 MB. `T.sites.stats` has the time and the number of workers.

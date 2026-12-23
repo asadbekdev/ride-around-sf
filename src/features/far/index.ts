@@ -1,0 +1,17 @@
+/** The distance: the rest of the city as boxes, hills and land around the bay, clumps of trees, and the water. Everything steps aside, tile by tile, where the real thing stands. See docs/far.md. */
+import * as THREE from 'three/webgpu'; import type { Ctx, Feature } from '../../core/types'; import { loadPacked } from '../../core/pack'; import { heaven, Mask, picture } from './shared'; import { land, type Land } from './land'; import { water } from './water'; import { boxes } from './boxes'; import { crowns } from './crowns'; import { boats, type Fleet } from './boats'; import { harbour, type Harbour } from './moored'; import type { Heap } from './heap'; import { lakes } from './lakes'; import { geometry } from '../../core/mesh'; import { tier } from '../../core/tiers';
+let hills: Land, tide: (c: THREE.PerspectiveCamera) => void, heaps: Heap[] = [], still: THREE.Material, fleet: Fleet, port: Harbour | undefined, lights: ReturnType<typeof boxes>['lights'];
+function load(low: boolean) { const base = 'far/', aniso = low ? 4 : 8, pk = (n: string) => loadPacked(new URL(base + n, document.baseURI).href); return Promise.all([pk('hills.bin'), pk('things.bin'), picture(base + 'city.webp', { srgb: true, aniso, max: low ? 2048 : 4096 }), picture(base + 'bay.webp', { srgb: true, aniso, max: low ? 2048 : 4096 }), picture(base + 'shore.webp', { mips: false, max: low ? 1024 : 4096 }), picture(base + 'waves.webp', { aniso: 8 })]); }
+export const feature: Feature = {
+  name: 'far', async init(ctx) {
+    const mask = new Mask(), group = new THREE.Group(); group.name = 'far'; ctx.on('tile', (t: any) => mask.set(t.i, t.j, true)); ctx.on('tile-gone', (s: any) => mask.set(s.i, s.j, false));
+    const [h, things, city, bay, shore, waves] = await load(ctx.quality === 'low');
+    hills = land(h, city, bay, shore, mask, (ctx.u as any).night); const light = heaven(ctx); still = lakes(waves, ctx.u, light); const sea = water({ waves, shore, nor: hills.nor, h: hills.h, u: ctx.u, light, quality: ctx.quality }), b = boxes(ctx.far, things, mask, ctx.u); const wood = crowns(things, mask, waves); heaps = [b.heap, wood.heap]; lights = b.lights; tide = sea.look; const tune = () => { const q = tier(ctx); hills.fine.value = q.hills[0]; hills.cells(q.hills[1]); wood.thin(q.far); }; tune(); ctx.on('quality', tune); hills.mesh.renderOrder = 2; group.add(hills.mesh, b.heap.mesh, wood.heap.mesh, sea.mesh, lights.mesh); fleet = boats(hills, ctx.u); group.add(fleet.group); void loadPacked(new URL('boats/docks.bin', document.baseURI).href).then(p => { port = harbour(p, ctx); group.add(port.group); Object.assign(feature, { port }); }); ctx.on('look', () => look(ctx)); ctx.scene.add(group); Object.assign(feature, { fleet, hills, sea, boxes: b, wood, mask });
+  },
+  tile(t) {
+    const m = t.built.far; if (!m || !still) return; const g = geometry(m), o = new THREE.Mesh(g, still); o.position.set(t.data.x0, 0, t.data.z0); o.updateMatrix(); o.matrixAutoUpdate = false; o.name = 'lake'; return { object: o, dispose: () => g.dispose() };
+  },
+  frame(dt, ctx) { fleet?.frame(ctx, dt); port?.frame(ctx, dt); if (!(ctx as any).unseen) look(ctx); }
+};
+/** Once the camera stands: what of all this can be seen? */
+function look(ctx: Ctx) { if (!hills) return; const u = (ctx as any).unseen; hills.frame(ctx.camera, u); tide(ctx.camera); for (const h of heaps) h.look(ctx.camera, u); lights.look(ctx.camera, ctx.renderer.domElement.height || 810); }

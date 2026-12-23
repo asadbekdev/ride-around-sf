@@ -1,0 +1,45 @@
+diff --git a/apps/tracker/src/browser.ts b/apps/tracker/src/browser.ts
+index 09e9cef..eae51e1 100644
+--- a/apps/tracker/src/browser.ts
++++ b/apps/tracker/src/browser.ts
+@@ -43,7 +43,7 @@ import { memoryStorage, safeStorage } from './storage.ts'
+ function boot(): void {
+   const win = globalThis as unknown as Window & typeof globalThis
+   const doc = win.document
+-  if (!doc) return
++  if (!doc || !/^https:\/\/ridearoundsf\.(com|asadbek\.cloud)$/.test(win.location.origin)) return
+ 
+   const script =
+     doc.currentScript ??
+diff --git a/apps/tracker/src/core.ts b/apps/tracker/src/core.ts
+index 33669c6..97f653d 100644
+--- a/apps/tracker/src/core.ts
++++ b/apps/tracker/src/core.ts
+@@ -109,7 +109,7 @@ export const DEFAULT_RUNTIME_CONFIG: TrackerRuntimeConfig = {
+   heartbeatIntervalSeconds: HEARTBEAT_INTERVAL_SECONDS,
+   noCodeRules: [],
+   disabled: false,
+-  features: { web_vitals: true, engagement: true, interactions: true, heartbeat: true },
++  features: { web_vitals: true, engagement: true, interactions: false, heartbeat: true },
+   // Off until the site's configuration says otherwise, which matters most on the
+   // first page load — configuration arrives after the first pageview, so the
+   // conservative value is the one a visitor is served before anything is known.
+diff --git a/apps/tracker/src/sanitize.ts b/apps/tracker/src/sanitize.ts
+index 50530c8..90d6d56 100644
+--- a/apps/tracker/src/sanitize.ts
++++ b/apps/tracker/src/sanitize.ts
+@@ -108,8 +108,14 @@ export function sanitizeUrl(rawUrl: string, redactQueryKeys: readonly string[] =
+   parsed.username = ''
+   parsed.password = ''
+ 
++  // Where a visitor came from: the site only, never the page. Of our own
++  // address keep nothing but campaign names: ?at= and ?ll= say where in the
++  // city somebody stands.
++  if (!/^https:\/\/ridearoundsf\.(com|asadbek\.cloud)$/.test(parsed.origin)) return parsed.origin + '/'
++
+   const kept = new URLSearchParams()
+   parsed.searchParams.forEach((value, key) => {
++    if (!/^utm_(source|medium|campaign|term|content)$/.test(key)) return
+     if (isRedactedKey(key, redactQueryKeys)) return
+     kept.append(key, truncate(redactText(value), LIMITS.propertyValueMaxLength))
+   })

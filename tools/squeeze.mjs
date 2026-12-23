@@ -1,0 +1,38 @@
+/** Makes the packed files of a finished build smaller without losing a number: differences instead of values, bytes sorted by weight (src/core/pack.ts turns them back). Also puts each tile's street marks into the tile's own file, so that nobody has to load those of the whole city first.
+ *  Called by vite.config.ts at the end of `vite build`; touches only the build, never public/. node tools/squeeze.mjs <dist> does it by hand. */
+import { readFileSync, writeFileSync, readdirSync, existsSync, rmSync, statSync, mkdirSync } from 'node:fs'; import { gunzipSync, gzipSync, gzip } from 'node:zlib'; import { promisify } from 'node:util'; import { join, resolve } from 'node:path'; import { tmpdir } from 'node:os'; import { createHash } from 'node:crypto'; import { pathToFileURL } from 'node:url';
+const KIND = { uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, int16: Int16Array, uint32: Uint32Array, int32: Int32Array, float32: Float32Array }, BARE = { 1: Uint8Array, 2: Uint16Array, 4: Uint32Array }, zip = promisify(gzip);
+export function read(file) { let b = readFileSync(file); if (b[0] === 0x1f && b[1] === 0x8b) b = gunzipSync(b); const n = b.readUInt32LE(0), h = JSON.parse(b.subarray(4, 4 + n)), a = {}; for (const [k, [t, o, c, how]] of Object.entries(h.arrays)) { if (how) throw new Error(`${file} is squeezed already`); a[k] = [t, new Uint8Array(b.subarray(4 + n + o, 4 + n + o + c * KIND[t].BYTES_PER_ELEMENT)), c]; } return { meta: h.meta, a }; }
+/** One array the way `how` says; see open() in src/core/pack.ts. */
+function turn([t, raw, n], how) {
+  const S = KIND[t].BYTES_PER_ELEMENT, d = how & 15; if (!how) return raw; const w = new BARE[S](raw.slice().buffer); let o = w; if (d) { o = new BARE[S](n); const up = 32 - S * 8; for (let k = 0; k < n; k++) { const v = k >= d ? w[k] - w[k - d] : w[k]; if (S === 1) o[k] = v; else { const s = v << up >> up; o[k] = s << 1 ^ s >> 31; } } }
+  const u = new Uint8Array(o.buffer); if (!(how & 16)) return u; const q = new Uint8Array(u.length); for (let b = 0; b < S; b++) for (let k = 0; k < n; k++) q[b * n + k] = u[k * S + b]; return q;
+}
+const ways = ([t, , n]) => { if (t === 'float32' || n < 48) return [0]; const o = [0], wide = KIND[t].BYTES_PER_ELEMENT > 1; for (const d of [0, 1, 2, 3, 4, 6, 8]) for (const s of wide ? [0, 16] : [0]) if (d | s) o.push(d | s); return o; };
+/** The best way for each array, judged by a few examples of it. */
+function choose(list) { const best = {}; for (const k of new Set(list.flatMap(p => Object.keys(p.a)))) { const all = list.map(p => p.a[k]).filter(Boolean), size = h => all.reduce((s, a) => s + (ways(a).includes(h) ? gzipSync(turn(a, h), { level: 6 }).length : gzipSync(a[1], { level: 6 }).length), 0); let m = Infinity; for (const h of new Set(all.flatMap(ways))) { const z = size(h); if (z < m) { m = z; best[k] = h; } } } return best; }
+function bytes(p, how) {
+  const toc = {}, parts = []; let off = 0; for (const [k, a] of Object.entries(p.a)) { const h = ways(a).includes(how[k] ?? 0) ? how[k] ?? 0 : 0, b = turn(a, h); toc[k] = h ? [a[0], off, a[2], h] : [a[0], off, a[2]]; parts.push(Buffer.from(b.buffer, b.byteOffset, b.byteLength)); const pad = -b.length & 3; if (pad) parts.push(Buffer.alloc(pad)); off += b.length + pad; }
+  let head = JSON.stringify({ meta: p.meta, arrays: toc }); while (Buffer.byteLength(head) & 3) head += ' '; const n = Buffer.alloc(4); n.writeUInt32LE(Buffer.byteLength(head)); return Buffer.concat([n, Buffer.from(head), ...parts]);
+}
+/** public/ground/marks.bin -> what belongs to each tile (see marksOf in src/features/ground/marks.ts). */
+function marks(file) {
+  const { a } = read(file), of = k => { const [t, b, n] = a[k]; return new KIND[t](b.slice().buffer, 0, n); }, run = of('run'), v = of('var'), ax = of('ax'), n = ax.length / 2, w = of('w'), un = (p, k) => { const z = p[k] | p[k + n] << 8; return z >>> 1 ^ -(z & 1); }, W = [0, 1, 2, 3].map(() => new Uint32Array(n)), [az, bx, bz] = ['az', 'bx', 'bz'].map(of); let x = 0, z = 0;
+  for (let k = 0; k < n; k++) { x = x + un(ax, k) & 65535; z = z + un(az, k) & 65535; W[0][k] = x | z << 16; x = x + un(bx, k) & 65535; z = z + un(bz, k) & 65535; W[1][k] = x | z << 16; W[2][k] = w[k] | w[k + n] << 8 | w[k + n * 2] << 16 | w[k + n * 3] << 24; W[3][k] = w[k + n * 4] | w[k + n * 5] << 8 | w[k + n * 6] << 16 | w[k + n * 7] << 24; }
+  const m = new Map(); for (let k = 0; k < run.length; k += 5) { const [i, j, at, c, q] = run.subarray(k, k + 5), o = {}; W.forEach((l, s) => { const b = l.slice(at, at + c), h = new Uint16Array(b.buffer); o[`gm${s}`] = ['uint16', new Uint8Array(h.buffer), h.length]; }); if (q >= 0) o.gmv = ['uint8', v.slice(q * 4096, q * 4096 + 4096), 4096]; m.set(`${i}_${j}`, o); } return m;
+}
+/** public/yards/yards.bin -> the gardens of each tile (see src/core/yards.ts). */
+function yards(file) {
+  const { a } = read(file), of = k => { const [t, b, n] = a[k]; return [t, new KIND[t](b.slice().buffer, 0, n)]; }, run = of('run')[1], m = new Map(), L = [['yf', 'f_at', 0, 4], ['yh', 'f_how', 0, 1], ['yg', 'g_at', 1, 2], ['yy', 'g_yaw', 1, 1], ['ys', 'g_size', 1, 4], ['yl', 'g_look', 1, 1], ['yt', 't_at', 2, 2], ['yk', 't_kind', 2, 1], ['yd', 't_size', 2, 1], ['yu', 't_high', 2, 1], ['yw', 't_wide', 2, 1]].map(([n, k, w, s]) => [n, w, s, ...of(k)]);
+  for (let k = 0; k < run.length; k += 9) { const r = run.subarray(k, k + 9), o = { yn: ['uint16', new Uint8Array(new Uint16Array([r[8]]).buffer), 1] }; for (const [n, w, s, t, v] of L) { const c = v.slice(r[2 + w * 2] * s, (r[2 + w * 2] + r[3 + w * 2]) * s); o[n] = [t, new Uint8Array(c.buffer), c.length]; } m.set(`${r[0]}_${r[1]}`, o); } return m;
+}
+export async function squeeze(dist) {
+  const t0 = performance.now(), keep = join(tmpdir(), 'scoot-squeeze'), me = createHash('md5').update(readFileSync(new URL(import.meta.url))).digest('hex').slice(0, 8); mkdirSync(keep, { recursive: true }); let was = 0, now = 0; const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith('.bin') ? [join(d, e.name)] : []), all = walk(dist), tiles = all.filter(f => /world[/\\]tiles[/\\]/.test(f)), mf = join(dist, 'ground/marks.bin'), yf = join(dist, 'yards/yards.bin');
+  for (const f of all) if (!tiles.includes(f) && f !== mf && f !== yf) { const b = readFileSync(f); if (b[0] !== 0x1f || b.length < 20000) continue; const c = join(keep, me + createHash('md5').update(b).digest('hex')); let o; if (existsSync(c)) o = readFileSync(c); else { const p = read(f); o = gzipSync(bytes(p, choose([p])), { level: 9 }); writeFileSync(c, o); } was += b.length; now += Math.min(o.length, b.length); if (o.length < b.length) writeFileSync(f, o); }
+  const M = existsSync(mf) ? marks(mf) : new Map(), Y = existsSync(yf) ? yards(yf) : new Map(); if (tiles.length) {
+    const of = f => { const p = read(f), key = /([^/\\]+)\.bin$/.exec(f)[1]; Object.assign(p.a, M.get(key), Y.get(key)); if (M.size) p.meta.marks = 1; return p; }, some = tiles.filter((_, k) => k % Math.ceil(tiles.length / 40) === 0).map(of), how = choose(some); let next = 0; await Promise.all(Array.from({ length: 8 }, async () => { for (let k; (k = next++) < tiles.length;) { const f = tiles[k]; was += statSync(f).size; const o = await zip(bytes(of(f), how), { level: 9 }); now += o.length; writeFileSync(f, o); } }));
+    for (const [q, l] of [[mf, M], [yf, Y]]) if (l.size) { was += statSync(q).size; rmSync(q); }
+  }
+  console.log(`squeezed ${all.length} files: ${(was / 1e6).toFixed(1)} -> ${(now / 1e6).toFixed(1)} MB in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await squeeze(process.argv[2]);

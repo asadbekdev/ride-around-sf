@@ -1,0 +1,4 @@
+/** The picture people see when the address is shared (public/card.jpg, 1200x630) and the icon for phones. Needs tools/card/picture.jpg, 2400x1260: a screenshot of the game without its overlay (?ui=0). */
+import { chromium } from 'playwright'; const b = await chromium.launch({ channel: 'chrome' }), at = f => new URL(f, import.meta.url), p = await b.newPage({ viewport: { width: 1200, height: 630 } });
+await p.goto(at('card.html').href); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(300); await p.screenshot({ path: at('../../public/card.jpg').pathname, type: 'jpeg', quality: 88 });
+await p.setViewportSize({ width: 180, height: 180 }); await p.goto('about:blank'); await p.setContent(`<style>*{margin:0}svg{width:180px;height:180px;display:block}rect{rx:0}</style>${await (await import('node:fs/promises')).readFile(at('../../public/icon.svg'), 'utf8')}`); await p.screenshot({ path: at('../../public/icon.png').pathname }); await b.close();

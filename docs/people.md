@@ -1,0 +1,25 @@
+# People and animals
+- `src/features/people/index.ts` wiring; walkers by quality 60 / 90 / 120. Publishes `ctx.crowd = { people, zoo }` (x, z, y, yaw, `talking`, `woman`, `mode`) and `ctx.guests`.
+- `crowd.ts` what walkers do. `DENSE`, `QUIET`, `BUSY` = how full it is, `FAR` / `FULL` = where people vanish / fade in, `NUDGE` = where to look for the pavement. 15 % are older (6 % at night, own slow movements), by day 7 % have a child by the hand (`family`, `child`, `led`): the child is mode `LED`, hangs on `lead`, and lets go only when both jump back.
+- `ways.ts` the pavements, no garbage, answers lie in `P`: `lane` (0 kerb, 1 houses) keeps to the widest gap between walls, tents (`standing` of features/camps), stands and carts (kind `cafe`) and bus shelters; `good` (is there a pavement), `next` (round the corner), `push` / `wall` / `clear` (obstacles).
+- `cast.ts` 22 grown-ups and 4 children: weights, colours of clothes, hair, skin. `dress` = a walker's outfit, `cast` = somebody for a role, `OLD`, `YOUNG`, colours per role. `lend.ts` = `ctx.guests`. `zoo.ts` dogs, prams (they swing aside at walls; none where the free pavement is under 1.1 m wide), pigeons, gulls, sea lions, parrots.
+- `gpu.ts` `Herd`: one draw for each of five lists: people up to 7.7k / 1.6k / 340 triangles (to 13 m, 46 m, beyond), and what they wear or hold (helmet, cap, apron, lanyard, box, tools) near and far. Meshes, bones and people are textures; the vertex shader fetches its corner; the middle mesh throws the shadow. Vest, stripes and gloves are painted on by the shader. Rows: walkers, animals, 330 / 210 / 110 guests, the last 104 for cable cars.
+
+## The player on foot: `player.ts`, `public/people/player.bin`
+- One figure of its own, not of the `Herd`; wears the rider's clothes and pictures (public/rider). Watches `ctx.foot` by itself: seen from `mix` .3 on, in the eyes view only its shadow, faded when the camera is nearer than .78 m to the body. A picture: `choose` + `make` (a pose out of the recordings, pace by the real speed), `smooth` + `trim` (no jerk between two movements), `plant` + `leg` (a foot on the ground stays there, tilted as the ground is), `stand` (hips, lean), `head` (looks to `foot.look`), `write` (bones). `UP`, `stride`, `left` repeat numbers of core/foot.ts: change both.
+- Others, while `mix` > .5 (`walker` in `crowd.ts`): nobody jumps or shouts, they step aside, now and then somebody stops and waves (`greet`).
+- Look closely: `node tools/people/player.mjs list.json` makes strips of pictures with a clock turned by hand; `.player.slid`, `.state` of the feature.
+
+## Borrowing people: `ctx.guests`
+`take({seed, role, clip, x, y, z, yaw})` gives a body or null. It starts with `fade` 0: count it up yourself, and down before `drop`. Walking clips go as fast as you move the body; set `rate` and you have it your own way; `rate = 0` and write `ph` for pedals (`cyclewait`: keep `ph`, the right foot is on the pedal). `look` 0: they look at a rider who comes near by themselves. `pitch`, `roll`: core/guests.ts; without them riders are as steep as the ground. Who stands on the ground is solid, nobody on wheels or in a vehicle is.
+- Tools come with the clip, do not draw your own: `sweep` broom (it swings by .24 sin(2 pi ph) about the body), `picker` tool and bag, `ladle` ladle and bowl. `push` brings no cart. Role `builder` always wears vest, gloves and a hard hat; the shoes are the figure's own.
+- For several sizes: `cycle`, `cyclestand` (out of the saddle), `cyclewait`, `scoot`, `scootwait`, `push`, `pushstand`, `sweep`, `ladle`, `take`, `leadchild`, `leadwait`, `holdhand`, `holdwait` (the last four walking and standing hand in hand; child .48 m to the right, same yaw). The right one is chosen by itself; `.scale` must stay as it is. Cyclists and couriers are never of the smallest size: their feet would not reach the pedals.
+- Not in the types: `guests.speed(g, clip?)` metres a second, `guests.list`, `guests.left`, `g.size`, `g.child`, `g.old`.
+
+Events: `shout {x, z, kind: 'hey' | 'careful' | 'whoa' | 'jump', woman}`, `flutter {x, z, n, kind}`. Look closely: `.line([{ f, clip, x, z, yaw, flags }])`, `.crowd`, `.guests`, `.herd.figures` of the feature.
+
+## Making the files (`public/people/`, 7.0 MB)
+W = work folder, Blender 5 for step 2, `.venv` for the rest. 1. `fetch.py` in `W/rb` (Rocketbox, MIT); animals: `tools/models.py` 4383b3f8, dd79fddb, dc42ffc8, 0525b008. 2. `meshes.py -- W`, `zoo.py -- W`, `S=W blender -b -P dump.py -- ava` (skeletons), the same without `ava` (clips). 3. `atlas.py W` one picture for all, dyeable, prints painted out. 4. `pack.py W [--mesh]` writes everything: `clips.py` recorded loops, `poses.py` + `body.py` movements made by hand with inverse kinematics (`python poses.py W` measures hands, feet, seats), clothes, hats and tools. The player: `player_fit.py -- W` in Blender (fits the clothes of tools/rider/rider.py to somebody standing), then `player.py W`.
+
+## Missing
+People on bridges; umbrellas; nobody goes in or out of doors. Outside stairs are not in the collision data. Where a footprint lies across a pavement people turn round.

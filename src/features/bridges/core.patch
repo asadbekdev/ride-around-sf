@@ -1,0 +1,97 @@
+--- src/core/graph.ts	2026-12-21 17:45:44
++++ shots/bridges/core/graph.ts	2026-12-21 18:11:16
+@@ -1,19 +1,22 @@
+ /** The streets as a graph: names, widths, crossings, bridges. Used for street names, the map, traffic, the robot. */
+ import { loadPacked } from './pack';
+-export interface Edge { id: number; a: number; b: number; pts: Float32Array; at: Float32Array; len: number; name: string; cls: string; oneway: boolean; bridge: boolean; tunnel: boolean; bike: 0 | 1 | 2; rail: 0 | 1 | 2; ride: boolean; lanes: number; wl: number; wr: number; walk: number; sa: number; sb: number; ya: number; yb: number }
++export interface Edge { id: number; a: number; b: number; pts: Float32Array; at: Float32Array; len: number; name: string; cls: string; oneway: boolean; bridge: boolean; tunnel: boolean; bike: 0 | 1 | 2; rail: 0 | 1 | 2; ride: boolean; lanes: number; wl: number; wr: number; walk: number; sa: number; sb: number; ya: number; yb: number; /** Decks: heights at equal steps from a to b. */ ys?: Float32Array }
+ export interface Spot { edge: Edge; s: number; side: number; dist: number; x: number; z: number; dx: number; dz: number }
+ export class Graph {
+   edges: Edge[] = []; nx!: Float32Array; nz!: Float32Array; ctl!: Uint8Array; out: number[][] = []; private grid = new Map<number, number[]>(); private hood!: Uint8Array; private hm!: number[]; private hn!: string[];
+   static async load(url: string) {
+-    const g = new Graph(), { meta, a } = await loadPacked(url), [nn, ne] = meta.counts; g.nx = new Float32Array(nn); g.nz = new Float32Array(nn); for (let k = 0; k < nn; k++) { g.nx[k] = a.n_pos[k * 2] / 10; g.nz[k] = a.n_pos[k * 2 + 1] / 10; g.out.push([]); } g.ctl = a.n_ctl; let o = 0;
++    const decks = loadPacked(new URL('../bridges/bridges.bin', new URL(url, document.baseURI)).href).catch(() => null), g = new Graph(), { meta, a } = await loadPacked(url), [nn, ne] = meta.counts; g.nx = new Float32Array(nn); g.nz = new Float32Array(nn); for (let k = 0; k < nn; k++) { g.nx[k] = a.n_pos[k * 2] / 10; g.nz[k] = a.n_pos[k * 2 + 1] / 10; g.out.push([]); } g.ctl = a.n_ctl; let o = 0;
+     for (let k = 0; k < ne; k++) {
+       const n = a.e_n[k], pts = new Float32Array(n * 2), at = new Float32Array(n), f = a.e_flag[k]; for (let q = 0; q < n * 2; q++) pts[q] = a.e_pts[o + q] / 10; o += n * 2; for (let q = 1; q < n; q++) at[q] = at[q - 1] + Math.hypot(pts[q * 2] - pts[q * 2 - 2], pts[q * 2 + 1] - pts[q * 2 - 1]);
+       const e: Edge = { id: k, a: a.e_ab[k * 2], b: a.e_ab[k * 2 + 1], pts, at, len: at[n - 1], name: meta.names[a.e_name[k]], cls: meta.classes[a.e_cls[k]], oneway: !!(f & 1), bridge: !!(f & 2), tunnel: !!(f & 4), bike: (f >> 3 & 3) as any, rail: (f >> 5 & 3) as any, ride: !(f & 128), lanes: a.e_lanes[k], wl: a.e_wl[k] / 10, wr: a.e_wr[k] / 10, walk: a.e_sw[k] / 10, sa: a.e_sa[k] / 10, sb: a.e_sb[k] / 10, ya: a.e_y[k * 2] / 100, yb: a.e_y[k * 2 + 1] / 100 };
+       g.edges.push(e); g.out[e.a].push(k); g.out[e.b].push(k);
+       for (let q = 0; q < n - 1; q++) { const x0 = pts[q * 2], z0 = pts[q * 2 + 1], x1 = pts[q * 2 + 2], z1 = pts[q * 2 + 3]; for (let i = Math.floor((Math.min(x0, x1) - 20) / 64); i <= Math.floor((Math.max(x0, x1) + 20) / 64); i++) for (let j = Math.floor((Math.min(z0, z1) - 20) / 64); j <= Math.floor((Math.max(z0, z1) + 20) / 64); j++) { const key = (i + 512) * 1024 + j + 512; let l = g.grid.get(key); if (!l) g.grid.set(key, l = []); if (l[l.length - 1] !== k) l.push(k); } }
+     }
+-    g.hood = a.hood; g.hm = meta.hood; g.hn = meta.hoods; return g;
++    g.hood = a.hood; g.hm = meta.hood; g.hn = meta.hoods; const b = await decks;
++    if (b && b.meta.edges === ne) { let o = 0; b.a.e_id.forEach((id: number, k: number) => { const e = g.edges[id], n = b.a.e_n[k]; e.ys = Float32Array.from(b.a.y.subarray(o, o + n) as Int16Array, v => v / 100); o += n; e.bridge = true; e.ya = e.ys[0]; e.yb = e.ys[n - 1]; }); } else console.warn('bridges.bin does not belong to this graph: run pipeline/x_bridges.py'); return g;
+   }
++  /** Height of a deck s metres along its edge. */
++  level(e: Edge, s: number) { const y = e.ys, f = Math.min(Math.max(s / (e.len || 1), 0), 1); if (!y) return e.ya + (e.yb - e.ya) * f; const t = f * (y.length - 1), k = Math.min(t | 0, y.length - 2); return y[k] + (y[k + 1] - y[k]) * (t - k); }
+   hoodAt(x: number, z: number) { const [w, d, s, x0, z0] = this.hm, c = Math.floor((x - x0) / s), r = Math.floor((z - z0) / s); return c < 0 || r < 0 || c >= w || r >= d ? '' : this.hn[this.hood[r * w + c]]; }
+   /** Edges that pass within about 20 m of a place. */
+   around(x: number, z: number): number[] { return this.grid.get((Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512) ?? []; }
+@@ -26,7 +29,7 @@
+     return best;
+   }
+   /** Road deck of a bridge under a rider at height y: its height, or null. */
+-  deck(x: number, z: number, y: number): { y: number; edge: Edge } | null { let r: { y: number; edge: Edge } | null = null; for (const k of this.around(x, z)) { const e = this.edges[k]; if (!e.bridge) continue; const s = this.nearest(x, z, 20, q => q === e); if (!s || s.side > e.wr + 1.6 || -s.side > e.wl + 1.6) continue; const h = e.ya + (e.yb - e.ya) * s.s / e.len; if (h < y + 1.2 && h > (r?.y ?? -1e9)) r = { y: h, edge: e }; } return r; }
++  deck(x: number, z: number, y: number): { y: number; edge: Edge } | null { let r: { y: number; edge: Edge } | null = null; for (const k of this.around(x, z)) { const e = this.edges[k]; if (!e.bridge) continue; const s = this.nearest(x, z, 20, q => q === e); if (!s || s.side > e.wr + 1.6 || -s.side > e.wl + 1.6) continue; if ((s.s < .01 || s.s > e.len - .01) && s.dist * s.dist - s.side * s.side > (this.out[s.s < 1 ? e.a : e.b].every(q => this.edges[q].bridge) ? 9 : .6)) continue; const h = this.level(e, s.s); if (h < y + 1.2 && h > (r?.y ?? -1e9)) r = { y: h, edge: e }; } return r; }
+   /** Name of the street that crosses next to a place on it. */
+   cross(s: Spot) { let best = '', d = 1e9; for (const [n, dist] of [[s.edge.a, s.s], [s.edge.b, s.edge.len - s.s]] as const) for (const k of this.out[n]) { const o = this.edges[k]; if (o.name && o.name !== s.edge.name && dist < d) { d = dist; best = o.name; } } return best; }
+ }
+--- src/core/world.ts	2026-12-21 17:45:44
++++ shots/bridges/core/world.ts	2026-12-21 18:11:16
+@@ -1,6 +1,6 @@
+ /** Loads the city around the camera and answers questions about it: how high, what surface, what is in the way. */
+-import { Group } from 'three'; import type { Ctx, Feature, Tile, TileView } from './types'; import { TileData, T, lift, WATER } from './tile';
+-export interface Solid { x: number; z: number; r: number; kind: string; ref?: any }
++import { Group } from 'three'; import type { Ctx, Feature, Tile, TileView } from './types'; import { TileData, T, lift, WATER } from './tile'; import { taken } from './taken';
++export interface Solid { x: number; z: number; r: number; kind: string; ref?: any; /** Height it stands at; left out: at any height. */ y?: number }
+ interface Slot { i: number; j: number; data?: TileData; lod: number; want: number; busy: boolean; views: TileView[]; group?: Group; near?: Near }
+ interface Near { cells: Map<number, number[]>; seg: Float32Array; round: Solid[]; rcell: Map<number, number[]> }
+ const NEAR = 330, MID = 1150, B = 8;
+@@ -49,11 +49,12 @@
+     const u = Math.min(Math.max((x - q.x0) / q.s, 0), q.w - 1.001), v = Math.min(Math.max((z - q.z0) / q.s, 0), q.h - 1.001), c = u | 0, r = v | 0, f = u - c, g = v - r, k = r * q.w + c, a = q.a; return ((a[k] * (1 - f) + a[k + 1] * f) * (1 - g) + (a[k + q.w] * (1 - f) + a[k + q.w + 1] * f) * g) / 10;
+   }
+   surface(x: number, z: number): number { return this.slot(x, z)?.data?.surface(x, z) ?? WATER; }
++  /** Floors that features add (pavements of bridges, foot bridges): height at a place for a wheel at height y, or null. */ floors: ((x: number, z: number, y: number) => number | null)[] = [];
+   /** What a wheel at height y rolls on. */
+-  ground(x: number, z: number, y = 1e3): { y: number; cls: number; deck: boolean } { const c = this.surface(x, z), h = this.height(x, z) + lift(c), d = this.ctx.graph.deck(x, z, y); return d && (d.y > h - .3 || c === WATER) ? { y: d.y, cls: 0, deck: true } : { y: h, cls: c, deck: false }; }
++  ground(x: number, z: number, y = 1e3): { y: number; cls: number; deck: boolean } { const c = this.surface(x, z), h = this.height(x, z) + lift(c), q = this.ctx.graph.deck(x, z, y); let d: { y: number } | null = q; for (const f of this.floors) { const v = f(x, z, y); if (v !== null && v > (d?.y ?? -1e9)) d = { y: v }; } return d && (d.y > h - .3 || c === WATER) ? { y: d.y, cls: 0, deck: true } : { y: h, cls: c, deck: false }; }
+   private obstacles(t: TileData): Near {
+     const seg: number[] = [], cells = new Map<number, number[]>(), round: Solid[] = [], rcell = new Map<number, number[]>(), a = t.a, put = (m: Map<number, number[]>, x: number, z: number, v: number) => { const k = (Math.floor(x / B) + 4096) * 8192 + Math.floor(z / B) + 4096, l = m.get(k); if (l) { if (l[l.length - 1] !== v) l.push(v); } else m.set(k, [v]); };
+-    if (a.b_h) { let p = 0, r = 0; for (let b = 0; b < a.b_h.length; b++) for (let q = 0; q < a.b_rings[b]; q++) { const n = a.b_ring[r++]; if (a.b_min[b] < 125 && a.b_kind[b] !== 10) for (let k = 0; k < n; k++) { const u = (p + k) * 2, v = (p + (k + 1) % n) * 2, x0 = t.x0 + a.b_pts[u] / 50, z0 = t.z0 + a.b_pts[u + 1] / 50, x1 = t.x0 + a.b_pts[v] / 50, z1 = t.z0 + a.b_pts[v + 1] / 50, id = seg.length / 4; seg.push(x0, z0, x1, z1); const l = Math.hypot(x1 - x0, z1 - z0), m = Math.ceil(l / 4) + 1; for (let s = 0; s <= m; s++) put(cells, x0 + (x1 - x0) * s / m, z0 + (z1 - z0) * s / m, id); } p += n; } }
++    if (a.b_h) { let p = 0, r = 0, gone = false; for (let b = 0; b < a.b_h.length; b++) for (let q = 0; q < a.b_rings[b]; q++) { const n = a.b_ring[r++]; if (!q) { let x = 0, z = 0; for (let k = 0; k < n; k++) { x += a.b_pts[(p + k) * 2]; z += a.b_pts[(p + k) * 2 + 1]; } gone = taken(t.x0 + x / n / 50, t.z0 + z / n / 50); } if (!gone && a.b_min[b] < 125 && a.b_kind[b] !== 10) for (let k = 0; k < n; k++) { const u = (p + k) * 2, v = (p + (k + 1) % n) * 2, x0 = t.x0 + a.b_pts[u] / 50, z0 = t.z0 + a.b_pts[u + 1] / 50, x1 = t.x0 + a.b_pts[v] / 50, z1 = t.z0 + a.b_pts[v + 1] / 50, id = seg.length / 4; seg.push(x0, z0, x1, z1); const l = Math.hypot(x1 - x0, z1 - z0), m = Math.ceil(l / 4) + 1; for (let s = 0; s <= m; s++) put(cells, x0 + (x1 - x0) * s / m, z0 + (z1 - z0) * s / m, id); } p += n; } }
+     const add = (x: number, z: number, r: number, kind: string, ref: any) => { put(rcell, x, z, round.length); round.push({ x, z, r, kind, ref }); };
+     if (a.t_kind) for (let k = 0; k < a.t_kind.length; k++) add(t.x0 + a.t_pos[k * 2] / 50, t.z0 + a.t_pos[k * 2 + 1] / 50, .12 + a.t_size[k] * .011, 'tree', k);
+     if (a.p_kind) for (let k = 0; k < a.p_kind.length; k++) { const q = a.p_kind[k]; add(t.x0 + a.p_pos[k * 2] / 50, t.z0 + a.p_pos[k * 2 + 1] / 50, [.12, .06, .12, .17, .5, .3, .3, .5, .06, .2, .3, .35, .06, .2, .3][q] ?? .2, this.ctx.index.props[q], k); }
+@@ -61,18 +62,18 @@
+     return { cells, seg: new Float32Array(seg), round, rcell };
+   }
+   /** Pushes a round body out of everything solid. Returns where it ends up, the way it was pushed, and what it met. */
+-  collide(x: number, z: number, r: number): { x: number; z: number; nx: number; nz: number; hit: Solid | null } {
+-    let nx = 0, nz = 0, hit: Solid | null = null;
++  collide(x: number, z: number, r: number, y?: number): { x: number; z: number; nx: number; nz: number; hit: Solid | null } {
++    let nx = 0, nz = 0, hit: Solid | null = null; const high = y !== undefined && y > this.height(x, z) + 2.2;      // up on a bridge: what stands on the ground is not in the way
+     for (let pass = 0; pass < 3; pass++) {
+       let moved = false;
+-      for (let i = Math.floor((x - r - 1) / B); i <= Math.floor((x + r + 1) / B); i++) for (let j = Math.floor((z - r - 1) / B); j <= Math.floor((z + r + 1) / B); j++) {
++      if (!high) for (let i = Math.floor((x - r - 1) / B); i <= Math.floor((x + r + 1) / B); i++) for (let j = Math.floor((z - r - 1) / B); j <= Math.floor((z + r + 1) / B); j++) {
+         const n = this.slot(i * B + B / 2, j * B + B / 2)?.near; const key = (i + 4096) * 8192 + j + 4096;
+         for (const s of this.nearSlots(n, i, j)) {
+           const l = s.cells.get(key); if (l) for (const k of l) { const g = s.seg, ax = g[k * 4], az = g[k * 4 + 1], dx = g[k * 4 + 2] - ax, dz = g[k * 4 + 3] - az, t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0), 1), ox = x - ax - dx * t, oz = z - az - dz * t, d = Math.hypot(ox, oz); if (d < r && d > 1e-6) { x += ox / d * (r - d); z += oz / d * (r - d); nx += ox / d; nz += oz / d; moved = true; hit ??= { x: ax + dx * t, z: az + dz * t, r: 0, kind: 'wall' }; } }
+           const c = s.rcell.get(key); if (c) for (const k of c) { const o = s.round[k], ox = x - o.x, oz = z - o.z, d = Math.hypot(ox, oz), R = r + o.r; if (d < R && d > 1e-6) { x += ox / d * (R - d); z += oz / d * (R - d); nx += ox / d; nz += oz / d; moved = true; hit ??= o; } }
+         }
+       }
+-      for (const o of this.moving) { const ox = x - o.x, oz = z - o.z, R = r + o.r; if (Math.abs(ox) > R || Math.abs(oz) > R) continue; const d = Math.hypot(ox, oz); if (d < R && d > 1e-6) { x += ox / d * (R - d); z += oz / d * (R - d); nx += ox / d; nz += oz / d; moved = true; hit = o; } }
++      for (const o of this.moving) { if (o.y !== undefined && y !== undefined && Math.abs(o.y - y) > 3) continue; const ox = x - o.x, oz = z - o.z, R = r + o.r; if (Math.abs(ox) > R || Math.abs(oz) > R) continue; const d = Math.hypot(ox, oz); if (d < R && d > 1e-6) { x += ox / d * (R - d); z += oz / d * (R - d); nx += ox / d; nz += oz / d; moved = true; hit = o; } }
+       if (!moved) break;
+     }
+     const l = Math.hypot(nx, nz) || 1; return { x, z, nx: nx / l, nz: nz / l, hit };
+--- src/core/ride.ts	2026-12-21 17:46:51
++++ shots/bridges/core/ride.ts	2026-12-21 18:11:16
+@@ -28,7 +28,7 @@
+     const lim = clamp(.62 / (1 + v * v * .055), .035, .62), aim = clamp(w.steer, -1, 1) * lim; this.steer += (aim - this.steer) * Math.min(1, dt * (Math.abs(aim) > Math.abs(this.steer) ? 5.5 : 8)); const turn = v * Math.tan(this.steer) / LONG; this.yaw += turn * dt; this.lean += (clamp(Math.atan(v * turn / 9.81), -.55, .55) - this.lean) * Math.min(1, dt * 7);
+     // move, and be stopped by what is solid
+     const n = this.forward, px = this.x, pz = this.z; let x = this.x + n.x * v * dt, z = this.z + n.z * v * dt; this.bump *= 1 - Math.min(1, dt * 5);
+-    const c = W.collide(x + n.x * .42, z + n.z * .42, .3); if (c.hit) { const into = -(c.nx * n.x + c.nz * n.z) * Math.sign(v || 1); x = c.x - n.x * .42; z = c.z - n.z * .42; if (into > 0) { if (v > 2.2 && into > .3) { this.hits++; this.bump = Math.min(1, v * into / 6); this.ctx.emit('hit', { with: c.hit, speed: v, into }); } v *= Math.max(0, 1 - into * (into > .5 ? 1 : .25)); const side = c.nx * -n.z + c.nz * n.x; this.yaw += side * Math.min(1, into + .3) * dt * 2.2; } }
++    const c = W.collide(x + n.x * .42, z + n.z * .42, .3, this.y); if (c.hit) { const into = -(c.nx * n.x + c.nz * n.z) * Math.sign(v || 1); x = c.x - n.x * .42; z = c.z - n.z * .42; if (into > 0) { if (v > 2.2 && into > .3) { this.hits++; this.bump = Math.min(1, v * into / 6); this.ctx.emit('hit', { with: c.hit, speed: v, into }); } v *= Math.max(0, 1 - into * (into > .5 ? 1 : .25)); const side = c.nx * -n.z + c.nz * n.x; this.yaw += side * Math.min(1, into + .3) * dt * 2.2; } }
+     const g2 = W.ground(x, z, this.y); if (g2.cls === WATER && !g2.deck) { x = px; z = pz; v = 0; }      // the bay is a wall
+     if (g2.y - this.y > .75 && !g2.deck) { x = px; z = pz; v = 0; }
+     this.x = x; this.z = z; this.speed = v; this.odo += Math.abs(v) * dt;

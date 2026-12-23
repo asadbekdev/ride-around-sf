@@ -1,0 +1,13 @@
+/** The city's shops as they are today, one by one: records of public/shops/shops.bin (made by pipeline/x_shops.py; no names in it, only what kind of shop stands where). No three.js in here. */
+import { loadPacked } from '../../core/pack';
+/** Kinds of shop. The first sixteen are those of the tiles (b_trade); the file brings the same list along. */
+export const TRADES = ['', 'cafe', 'restaurant', 'bar', 'grocery', 'clothes', 'beauty', 'laundry', 'bakery', 'bank', 'books', 'general', 'pharmacy', 'hotel', 'bike', 'flowers', 'coffee', 'lunch', 'boba', 'sweets', 'super', 'gym', 'phone', 'clinic', 'optician', 'cannabis', 'post', 'cowork', 'office', 'gallery', 'pet', 'hardware', 'gift', 'home', 'jewelry', 'deli', 'wine', 'cleaner', 'studio', 'tattoo', 'auto', 'vacant'];
+export interface Listed { /** Metres from the tile's corner, on the wall. */ x: number; z: number; /** Way out. */ nx: number; nz: number; trade: string; /** Metres, 0 = not known, -1 = the whole building. */ wide: number; /** Belongs to a chain: 1 = the biggest of its trade. */ chain: number; /** 0 sure, 1 on the map, 2 perhaps not at the street, 3 empty. */ rank: number }
+const tiles = new Map<string, Listed[]>(), NONE: Listed[] = [];
+/** The page's tools (Node) have no address of their own: there the file is read from the disk. */
+function where(): string { const s = (globalThis as any).self; if (s?.location?.href) return import.meta.env?.DEV && !s.location.href.startsWith('file:') ? new URL('/shops/shops.bin', s.location.href).href : new URL('../shops/shops.bin', s.location.href).href; const here = decodeURIComponent(new URL(import.meta.url).pathname); return 'data:application/octet-stream;base64,' + (globalThis as any).process.getBuiltinModule('node:fs').readFileSync(here.slice(0, here.lastIndexOf('/src/')) + '/public/shops/shops.bin').toString('base64'); }
+/** Workers wait for this before their first tile. Without the file every building has the one trade of its tile, as before. */
+export const ready: Promise<void> = (async () => loadPacked(where()))().then(({ meta, a }) => {
+  const kinds: string[] = meta.trades; for (let r = 0; r < a.run.length; r += 4) { const l: Listed[] = []; for (let k = a.run[r + 2], e = k + a.run[r + 3]; k < e; k++) { const y = a.yaw[k] / 128 * Math.PI, w = a.wide[k], c = a.chain[k]; l.push({ x: a.x[k] / 50, z: a.z[k] / 50, nx: Math.sin(y), nz: Math.cos(y), trade: kinds[a.kind[k]], wide: w === 255 ? -1 : w / 10, chain: c & 63, rank: c >> 6 }); } tiles.set(`${a.run[r]}_${a.run[r + 1]}`, l); }
+}).catch(e => console.error('shops: no list', e));
+export const listed = (i: number, j: number) => tiles.get(`${i}_${j}`) ?? NONE;

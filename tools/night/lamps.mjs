@@ -1,0 +1,26 @@
+/** Every street lamp and every shop front of the city in one small list, for the night (src/features/light/lamps.ts): where, how strong, how white.
+ *  Reads public/world and public/furniture/city.bin (the posts in parks), writes public/light/lamps.bin. Run again after pipeline/s6_pack.py and x_furniture.py:  node tools/night/lamps.mjs */
+import { writeFileSync, mkdirSync } from 'node:fs'; import { gzipSync } from 'node:zlib'; import { ROOT, tiles, unpack, edges, hood } from '../journey/city.mjs';
+const G = 32, grid = new Map(), key = (x, z) => Math.floor(x / G) * 4096 + Math.floor(z / G);
+for (const e of edges) for (let q = 0; q < e.p.length - 1; q++) { const [ax, az] = e.p[q], [bx, bz] = e.p[q + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 16) || 1, s = { e, ax, az, dx: bx - ax, dz: bz - az }, had = new Set(); for (let k = 0; k <= n; k++) { const c = key(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (!had.has(c)) { had.add(c); let l = grid.get(c); if (!l) grid.set(c, l = []); l.push(s); } } }
+/** The street next to a place: the edge, its nearest point, how far. */
+function street(x, z) { let b = null; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const s of grid.get(key(x + i * G, z + j * G)) ?? []) { const t = Math.min(Math.max(((x - s.ax) * s.dx + (z - s.az) * s.dz) / (s.dx ** 2 + s.dz ** 2 || 1), 0), 1), px = s.ax + s.dx * t, pz = s.az + s.dz * t, d = Math.hypot(x - px, z - pz); if (!b || d < b.d) b = { e: s.e, x: px, z: pz, d }; } return b; }
+const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
+const BUSY = /Financial|South Beach|Union Square|Downtown|Tenderloin|Civic|SoMa|South of Market|Chinatown|Jackson Square|Yerba|Mission Bay|Rincon|Polk|Hayes/i, BIG = { motorway: 1.25, motorway_link: 1.1, trunk: 1.3, primary: 1.3, secondary: 1.15, tertiary: 1, busway: 1.2, residential: .8, unclassified: .8, service: .6, living_street: .7, pedestrian: .8 };
+const out = []; let lamps = 0, shops = 0;
+for (const t of tiles()) {
+  const { a } = unpack(t.f), x0 = t.i * 256, z0 = t.j * 256; if (a.p_kind) for (let k = 0; k < a.p_kind.length; k++) if (a.p_kind[k] === 2) {
+    const yaw = a.p_yaw[k] / 65536 * 2 * Math.PI, x = x0 + a.p_pos[k * 2] / 50 + 2.2 * Math.sin(yaw), z = z0 + a.p_pos[k * 2 + 1] / 50 + 2.2 * Math.cos(yaw), s = street(x, z), name = s?.e.name ?? '', cls = s?.e.cls ?? 'residential', busy = BUSY.test(hood(x, z));
+    // white: 0 the old amber, 1 the new white lamps. Whole streets have one or the other, big ones more often the new
+    const h = hash(name), white = name === 'Market Street' ? .18 : name === 'The Embarcadero' ? .8 : /primary|secondary|trunk|motorway/.test(cls) ? (h < .3 ? .3 : .75) : h < .62 ? .08 + h * .2 : .62; out.push([x, z, BIG[cls] * (busy ? 1.25 : 1) * (.9 + hash(x + '_' + z) * .2), white, 0]); lamps++;
+  }
+  // shops: their light falls on the pavement before the door
+  if (a.b_trade) { let p = 0, r = 0; for (let k = 0; k < a.b_trade.length; k++) { let sx = 0, sz = 0, n = 0; for (let q = 0; q < a.b_rings[k]; q++, r++) { for (let m = 0; m < a.b_ring[r]; m++, p++) if (!q) { sx += a.b_pts[p * 2]; sz += a.b_pts[p * 2 + 1]; n++; } } if (!a.b_trade[k] || !n) continue; const x = x0 + sx / n / 50, z = z0 + sz / n / 50, s = street(x, z); if (!s || s.d < 4) continue; const w = Math.min((s.e.wl + s.e.wr) / 2 + 2.4, s.d - 1), u = (x - s.x) / s.d, v = (z - s.z) / s.d; out.push([s.x + u * w, s.z + v * w, .75 + hash('s' + x) * .5, .45 + hash('w' + z) * .4, 1]); shops++; } }
+}
+{ const { a } = unpack(ROOT + 'public/furniture/city.bin'); for (let r = 0; r < a.run.length; r += 10) for (let k = a.run[r + 6]; k < a.run[r + 6] + a.run[r + 7]; k++) if (a.q_k[k] === 5) { const x = a.run[r] * 256 + a.q_x[k] / 50, z = a.run[r + 1] * 256 + a.q_z[k] / 50; out.push([x, z, .8 + hash(x + '_' + z) * .15, .5, 0]); lamps++; } }      // parks: low posts, less light, warm white
+const q = v => Math.min(Math.max(Math.round((v + 8192) * 4), 0), 65535); out.sort((a, b) => Math.floor(a[1] / 128) - Math.floor(b[1] / 128) || a[0] - b[0]);
+const n = out.length, x = new Uint8Array(n * 2), z = new Uint8Array(n * 2), look = new Uint8Array(n); let px = 0, pz = 0; const zig = d => { const s = d << 16 >> 16; return (s << 1 ^ s >> 15) & 65535; };
+out.forEach((l, k) => { const a = q(l[0]), b = q(l[1]), da = zig(a - px), db = zig(b - pz); px = a; pz = b; x[k] = da & 255; x[k + n] = da >> 8; z[k] = db & 255; z[k + n] = db >> 8; look[k] = Math.min(15, Math.round(l[2] * 8)) | Math.round(l[3] * 7) << 4 | l[4] << 7; });
+const arrays = { x, z, look }, toc = {}, blobs = []; let off = 0; for (const [k, a] of Object.entries(arrays)) { toc[k] = ['uint8', off, a.length]; const pad = Buffer.alloc((4 - a.length % 4) % 4); blobs.push(Buffer.from(a), pad); off += a.length + pad.length; }
+let head = Buffer.from(JSON.stringify({ meta: { lamps, shops }, arrays: toc })); head = Buffer.concat([head, Buffer.alloc((4 - head.length % 4) % 4, 32)]); const len = Buffer.alloc(4); len.writeUInt32LE(head.length);
+mkdirSync(ROOT + 'public/light', { recursive: true }); const file = gzipSync(Buffer.concat([len, head, ...blobs]), { level: 9 }); writeFileSync(ROOT + 'public/light/lamps.bin', file); console.log({ lamps, shops, bytes: file.length });

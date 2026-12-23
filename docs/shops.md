@@ -1,0 +1,22 @@
+# Shops
+Shopfronts on every ground-floor wall with `face === 1` of a building with `trade > 0`. Worker build, up to three meshes per tile, three shared materials.
+
+**Which shop stands where**: `public/shops/shops.bin` (11,069 places of 40 kinds, 68 KB, no names), read by `list.ts`. Refresh at any time: `.venv/bin/python pipeline/x_shops.py [fetch]` (half a minute; `fetch` asks the city's register anew), then x_tags, x_sites, x_camps, x_market, x_life, which look at the fronts. Sources: OpenStreetMap (points and outlines) and DataSF g8m3-pdis (PDDL; only kind of business, position, first and last day are asked for, never names or addresses; it closes what is gone and adds shops where a commercial front exists). A listed place in a building with `trade` 0 is not drawn until the tiles give it a trade. Without the file each building has the one trade of its tile.
+**Dividing a front** (`plan.ts`): `divide()` for houses with listed shops: real order, own widths (`WIDE`), door of the flats; what is over becomes plain wall. Big houses (`grand`: 2 offices, 1 flats) get one hall with revolving or swing doors, windows, louvres and gates between the shops, also when no shop is listed (then one shop of their trade). On busy streets of the inner city `enliven()` turns what would be blank there into lit display windows (`show`), a hall or one "for lease" front; it invents no shops. Everywhere else (and on narrow streets downtown) about four in five plain stretches of offices, flats and works (kinds 4-7, two or more, wider than 2.4 m, no mural) become windows, louvres and gates (`bay`) or a lit room (`show`). `rows()` for all others, as before the list.
+**Files, `src/features/shops/`**
+- `names.ts`: 913 invented names, names by rule, 102 invented chains with their own colours, names over tower doors, lucky Chinese pairs, words for windows, boards and blades. Chinese and Spanish names carry their meaning in English.
+- `look.ts`: taste. Eight families of front, colours by neighbourhood; `base()` = stone and metal of a big house.
+- `front.ts`: draws a unit, near (`shop`, `garage`, `hall`, `bay`, `home`, `fill`) or far. A door moves aside for a post or a tree. `pen.ts`: mesh writers for joinery, glass and letters.
+- `material.ts`: joinery (10 textures, stone slabs, murals, canvas, neon), glass (a room traced behind each pane, the street mirrored in front, film up to head height), letters (distance fields; also the light on the pavement at night).
+- `clock.ts`, `turns.ts`: when which shutter comes down and which crates are in (shared with `../tags`). `zones.json`: where and how many shops are closed, from `x_tags.py zones`. `index.ts`: page side; furniture near the rider goes into `world.moving` as kind `cafe`.
+
+**Pictures, `public/shops/`**, made by `bake/`: `rooms.py` (Blender: 28 rooms in three layers, doors, fruit), `art.mjs` (murals, posters), `pack.py` (strips), `glyphs.mjs <font folder>` (15 OFL fonts, 1,510 letters). Fonts and raw pictures are not kept: Google Fonts (list in `glyphs.mjs`), ambientCG (list in `pack.py`).
+**Closed shops.** `Unit.closed`: 1 steel shutter, 2 see-through grille, 3 folding gate, 4 painted plywood, 5 papered over with a plain "for lease" sheet. Places the map calls empty are always closed; others by the shares of the zones (Tenderloin 35 %, 6th Street 33 %, elsewhere 2 to 4 %), chains seldom.
+**At night** a share of the open shops (`Unit.night`) lets a steel shutter down one by one between 18:00 and 22:30. The slats are always in the mesh, folded up under the sign; the vertex shader unrolls them. Crates in front of grocers are taken in the same way; where `public/market/market.json` has a stand they are left out.
+
+**Tuning**
+- How many are closed: `ZONES`, `STREETS`, `AREAS` in `pipeline/x_tags.py`. Which kind: `WAYS`, `LATE`, `STEADY` in `plan.ts`. Kinds of shop: `TRADES` in x_shops.py and `list.ts` (same order).
+- New name: a line in `names.ts`, then `glyphs.mjs` (a letter not in the atlas is left out), then `check.mjs` (compares with real shop names; needs `shots/shops/osm_names.json`).
+- Brightness inside: `lamp`; mirror: `mirror`, both in `material.ts`. Crowded tiles draw less: `much` in `build.ts`. `ROOMS` (`plan.ts`) must match `pack.py`.
+
+**Missing**: people inside, doors that open, real reflections. Parts of one house that share a wall can still hide each other. Bays hide a few signs on steep corner lots.

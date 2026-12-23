@@ -1,0 +1,35 @@
+/** The scenes that make the pavements true: who sits, sleeps, sweeps, talks, plays and waits in the Tenderloin, on 6th Street, around Civic Center and 16th Street, at bus and shuttle stops, and between the offices at noon. Where: pipeline/x_life.py. Who and what: layout.ts. See docs/life.md. */
+import type { Feature } from '../../core/types'; import { Kit } from './kit'; import { out } from './layout'; import { Show, speedOf } from './show'; import { hypot, load, on, P, type Life, type Scene } from './places'; import { Stops } from './stops'; import { waysNear } from './line';
+/** People at once, those of a kitchen's line among them. */ const MOST = { high: 60, mid: 40, low: 20 }, LINE = { high: 24, mid: 14, low: 7 }, HANDS = { high: 9, mid: 4, low: 2 }; /** Metres within which scenes begin, beyond which they end. */ const IN = 90, OUT = 105;
+/** What tells most counts as nearer than it is. */ const WORTH: Record<string, number> = { kitchen: .45, outreach: .8, push: .75, play: .75, cards: .8, wagon: .8, family: .85, wheels: .85, badges: 1.15, office: .95, lean: 1.2 };
+/** People there or promised to a scene. */ let due = 0;
+let kit: Kit, life: Life | null = null, stops: Stops, ready = false, tick = 0, lx = 1e9, lz = 1e9, begun = 0, nextWave = 0; const shows: Show[] = [], of = new Map<Scene, Show>();
+/** For every scene: distance from the camera, where a walker is now. */ let dist = new Float32Array(0), sx = new Float32Array(0), sz = new Float32Array(0), hint = new Uint16Array(0); const list: Scene[] = [], keep = new Set<Scene>();
+const place = (s: Scene, t: number) => { const w = s.way!, dir = s.seed & 1 ? 1 : -1; let m = s.at + dir * speedOf(s) * t; if (w.closed !== 1) { const c = 2 * w.len; m = (m % c + c) % c; if (m > w.len) m = c - m; } return m; }, back = (s: Scene, t: number) => { const w = s.way!, dir = s.seed & 1 ? 1 : -1; if (w.closed === 1) return dir; const c = 2 * w.len, m = ((s.at + dir * speedOf(s) * t) % c + c) % c; return m > w.len ? -dir : dir; };
+function measure(t: number) { // one eighth of the walkers at a time, all when just begun
+  const L = life!.scenes; for (let k = 0; k < L.length; k++) { const s = L[k], h = of.get(s); if (h) { sx[k] = h.x; sz[k] = h.z; } else if (s.way && s.kind !== 'kitchen' && (kit.fresh > 0 || (k + tick / 20 & 7) === 0 || dist[k] < 170)) { on(s.way, place(s, t), hint[k]); hint[k] = P.k; sx[k] = P.x; sz[k] = P.z; } dist[k] = hypot(sx[k] - kit.x, sz[k] - kit.z); }
+}
+/** Which scenes are there: the nearest and most telling, and never more who have it hard than neighbours. */
+function choose() {
+  const c = kit.ctx, q = c.quality, hour = c.hour ?? 12; measure(c.time); list.length = 0; keep.clear(); for (const s of life!.scenes) { if (s.kind === 'shuttle') continue; const h = of.get(s); if (dist[s.k] > (h && !h.leaving ? OUT : IN) || !out(s, hour)) continue; if (!h && !kit.hidden(sx[s.k], sz[s.k]) && dist[s.k] < 48) continue; if (!h && !kit.data(sx[s.k], sz[s.k])) continue; list.push(s); }
+  const score = (s: Scene) => dist[s.k] * (WORTH[s.kind] ?? 1) * (of.has(s) ? .8 : 1); list.sort((a, b) => score(a) - score(b) || a.k - b.k); let left = MOST[q] - stops.count, hard = 0, soft = stops.count + 2; const night = hour > 21 || hour < 7 ? 14 : 0, isHard = (s: Scene) => life!.hard.has(s.kind);
+  const size = (s: Scene) => { const h = of.get(s); return h ? h.count : s.kind === 'kitchen' ? LINE[q] + HANDS[q] : s.n; }; for (let pass = 0; pass < 2; pass++) for (const s of list) { if (keep.has(s)) continue; const n = size(s); if (n > left) continue; if (isHard(s)) { if (hard + n > soft + night) continue; hard += n; } else soft += s.kind === 'outreach' ? n - 1 : n; keep.add(s); left -= n; }
+  for (const h of shows) if (!h.leaving && !keep.has(h.scene) && (dist[h.scene.k] > OUT || kit.hidden(h.x, h.z) || dist[h.scene.k] > 40)) h.leaving = true; else if (h.leaving && keep.has(h.scene)) h.leaving = false;
+  let n = kit.fresh > 0 ? 99 : 2; due = stops.count; for (const h of shows) due += h.count; /* with those who are on their way out */ for (const s of list) { if (!n) break; if (!keep.has(s) || of.has(s) || due + size(s) > MOST[q]) continue; due += size(s); const h = new Show(s, kit, s.way && s.kind !== 'kitchen' ? place(s, c.time) : 0, s.way ? back(s, c.time) : 1, s.kind === 'kitchen' ? HANDS[q] : 99, LINE[q]); shows.push(h); of.set(s, h); n--; }
+}
+function clear() { for (const h of shows) h.end(); shows.length = 0; of.clear(); stops.end(); }
+export const feature: Feature = {
+  name: 'life',
+  async init(ctx) {
+    kit = new Kit(ctx); stops = new Stops(kit); const [l] = await Promise.all([load(), kit.draw.load(ctx)]); life = l; waysNear.list = l.ways; const n = l.scenes.length; dist = new Float32Array(n).fill(1e9); sx = Float32Array.from(l.scenes, s => s.x); sz = Float32Array.from(l.scenes, s => s.z); hint = new Uint16Array(n); stops.fixed(l.scenes.filter(s => s.kind === 'shuttle')); ctx.scene.add(kit.draw.group); ready = true; ctx.on('quality', () => { clear(); begun = 0; });
+    Object.assign(feature, { kit, life, shows, stops, stats: () => { const c: Record<string, number> = {}; for (const h of shows) c[h.scene.kind] = (c[h.scene.kind] ?? 0) + 1; const D = kit.draw; return { people: kit.people, stops: stops.count, scenes: c, things: kit.things, pieces: [D.solid.n, D.holes.n, D.shade.n, D.floor.n] }; } });
+  },
+  tile(t) { const gone = kit.tile(t.data), a = (t.data as any).a, x0 = t.i * 256, z0 = t.j * 256; if (a.p_kind) for (let i = 0; i < a.p_kind.length; i++) if (a.p_kind[i] === 7) stops.add(((t.i + 2048) * 4096 + t.j + 2048) * 64 + (i & 63), x0 + a.p_pos[i * 2] / 50, z0 + a.p_pos[i * 2 + 1] / 50, a.p_yaw[i] / 65536 * Math.PI * 2); trams(); return { dispose: gone }; },
+  frame(dt, ctx) {
+    const G = ctx.guests as any; if (!ready || !life || !G?.ready) return; kit.G = G; kit.dt = ctx.paused ? 0 : Math.min(dt, .1); kit.look(); if (hypot(kit.x - lx, kit.z - lz) > 40) { clear(); begun = 0; } lx = kit.x; lz = kit.z; if (kit.data(kit.x, kit.z)) begun += dt; kit.fresh = begun < 4 ? 1 : 0; kit.left = begun < 4 ? 24 : 2; kit.most = MOST[ctx.quality];
+    if (tick++ % 20 === 0) { choose(); stops.choose(MOST[ctx.quality] - due + stops.count); } for (let k = shows.length - 1; k >= 0; k--) { const h = shows[k]; if (!h.update()) { of.delete(h.scene); shows[k] = shows[shows.length - 1]; shows.pop(); } } stops.update(); kit.show();
+    if (!ctx.cameraman && ctx.time > nextWave) { nextWave = ctx.time + 1; const r = ctx.ride; if (Math.random() < .25) for (const h of shows) if (h.wave(r.x, r.z)) { nextWave = ctx.time + 9 + Math.random() * 14; break; } }
+  }
+};
+/** Stops of the streetcar, if there is one: a step back from where its front door will be. */
+let trammed = false; function trams() { if (trammed) return; const f = (window as any).scoot?.features?.find((f: any) => f.name === 'streetcar'), t = f?.track; if (!t?.stops?.length) return; trammed = true; t.stops.forEach((s: any, k: number) => { const p = t.at(s.s - 2), yaw = Math.atan2(p.dz, -p.dx); stops.add(-1000 - k, p.x - p.dz * (s.side + .9), p.z + p.dx * (s.side + .9), yaw, true); }); }

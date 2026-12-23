@@ -1,0 +1,9 @@
+/** A dozen people talking at once, a few steps away: nine of the recorded voices laid over each other in phrases, so that a voice can be heard and no word understood. Mixed off the page's thread. */
+import { rand } from './rand';
+export async function murmur(from: AudioBuffer, voices: Record<string, number[][]>, seconds = 15): Promise<AudioBuffer> {
+  // twice round, and the second time is kept: what hangs over the end of the first is already there at its beginning
+  const R = 24000, N = seconds * R, ac = new OfflineAudioContext(1, 2 * N, R), g = rand(77), all = Object.values(voices).flat(), lp = ac.createBiquadFilter(), hp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000; lp.Q.value = .5; hp.type = 'highpass'; hp.frequency.value = 170; lp.connect(hp).connect(ac.destination);
+  const say = (t: number, len: number, o: number, rate: number, loud: number) => { const s = ac.createBufferSource(), v = ac.createGain(), up = .09; s.buffer = from; s.playbackRate.value = rate; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(loud, t + up); v.gain.setValueAtTime(loud, t + len - up); v.gain.linearRampToValueAtTime(0, t + len); s.connect(v).connect(lp); s.start(t, o, len * rate + .05); };
+  for (let k = 0; k < 9; k++) { const a = all[k % all.length], rate = .86 + g() * .3, loud = .45 + g() * .55; let t = g() * 2; const end = t + seconds - .2; while (t < end - .5) { const len = Math.min(1.1 + g() * 2.6, end - t), o = a[0] + g() * Math.max(0, a[1] - len * rate); say(t, len, o, rate, loud); say(t + seconds, len, o, rate, loud); t += len + .15 + g() * (k < 5 ? .5 : 1.4); } }
+  const all2 = (await ac.startRendering()).getChannelData(0), b = new AudioBuffer({ length: N, numberOfChannels: 1, sampleRate: R }), x = b.getChannelData(0); let e = 0; for (let i = 0; i < N; i++) { const v = x[i] = all2[i + N]; e += v * v; } const k = .1 / Math.sqrt(e / N + 1e-12); for (let i = 0; i < N; i++) x[i] *= k; return b;
+}
