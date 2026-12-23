@@ -4,7 +4,7 @@
 
 **Ride an e-scooter around the real San Francisco, in your browser: [ridearoundsf.com](https://ridearoundsf.com)**
 
-Every street is in it, all 1,190 miles, with 164,552 buildings and 349,177 trees, in the places where they really are. It is built from OpenStreetMap, the city's open data and laser surveys from the air. Shop names are invented.
+Every street is in it, all 1,190 miles, with 164,552 buildings and 349,177 trees, in the places where they really are. It is built from OpenStreetMap, the city's open data and laser surveys from the air. Most shops carry their real names, and the map finds any address, corner, shop or place.
 
 Inspired by [bikearoundnyc.com](https://bikearoundnyc.com) by [@anmoltukrel](https://x.com/anmoltukrel); no code or models were taken from it. Made in 23.7 hours with Claude Opus 5.6 and 69 agents, most of which had one small job.
 

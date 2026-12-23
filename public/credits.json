@@ -46,6 +46,22 @@
   "changed": "flared cut, weights 300 to 800, Latin letters only"
  },
  {
+  "for": "journey",
+  "name": "DataSF: addresses (number, street, position)",
+  "by": "City and County of San Francisco",
+  "url": "https://data.sfgov.org/d/3mea-di5p",
+  "licence": "PDDL 1.0",
+  "changed": "packed for the search on the map; nothing else kept"
+ },
+ {
+  "for": "journey",
+  "name": "OpenStreetMap (named places)",
+  "by": "OpenStreetMap contributors",
+  "url": "https://www.openstreetmap.org/copyright",
+  "licence": "ODbL 1.0",
+  "changed": "2,600 parks, museums, schools, stations and buildings for the search on the map"
+ },
+ {
   "for": "bridges",
   "name": "Concrete044A",
   "by": "ambientCG",
@@ -1359,14 +1375,22 @@
   "by": "City and County of San Francisco",
   "url": "https://data.sfgov.org/d/g8m3-pdis",
   "licence": "PDDL 1.0",
-  "changed": "used to confirm, add or close shop fronts; no names, owners or addresses kept"
+  "changed": "used to confirm, add or close shop fronts and to check that a named shop is still running; no names, owners or addresses kept"
  },
  {
   "for": "shops",
-  "name": "OpenStreetMap (kinds and places of shops)",
+  "name": "OpenStreetMap (kinds, places and names of shops)",
   "by": "OpenStreetMap contributors",
   "url": "https://www.openstreetmap.org/copyright",
   "licence": "ODbL 1.0",
-  "changed": "brought to the street wall of their building; no names kept"
+  "changed": "brought to the street wall of their building; names in our own lettering"
+ },
+ {
+  "for": "shops",
+  "name": "Overture Maps: places (names and kinds of shops)",
+  "by": "Overture Maps Foundation; data from Meta, Microsoft and Foursquare",
+  "url": "https://docs.overturemaps.org/attribution/",
+  "licence": "CDLA Permissive 2.0, Apache 2.0",
+  "changed": "used where the street map has no name or no shop, after a check that the business is still running"
  }
 ]

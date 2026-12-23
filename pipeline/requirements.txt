@@ -6,3 +6,4 @@ Pillow==13.0.0
 osmium==4.4.0
 requests==2.34.2
 mapbox_earcut==2.1.0
+pyarrow==27.0.0

@@ -106,12 +106,26 @@ button.j-pad { background: rgba(23, 41, 44, .55); }
 .j-map.drag > canvas { cursor: grabbing !important; }
 .j-maphead { position: absolute; left: 0; top: 0; padding: calc(var(--t) + 6px) 90px 60px var(--l); width: 330px; pointer-events: none; }
 .j-map::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(247, 239, 223, .93) 0, rgba(247, 239, 223, .82) 200px, rgba(247, 239, 223, 0) 400px); }
-.j-maphead, .j-places, .j-zoom, .j-map .j-close, .j-tip, .j-card { z-index: 1; }
+.j-maphead, .j-find, .j-places, .j-zoom, .j-map .j-close, .j-tip, .j-card { z-index: 1; }
 .j h2 { margin: 0; font-size: 38px; line-height: 1; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }
-.j-maphead p { margin: 10px 0 0; font-size: 15.5px; line-height: 1.4; }
-.j-places { position: absolute; left: calc(var(--l) - 10px); top: 188px; bottom: var(--b); width: 270px; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; scrollbar-width: none; -webkit-mask: linear-gradient(transparent, #000 10px calc(100% - 34px), transparent); mask: linear-gradient(transparent, #000 10px calc(100% - 34px), transparent); padding: 10px 0 34px; box-sizing: border-box; }
+.j-maphead p { margin: 74px 0 0; font-size: 15.5px; line-height: 1.4; }
+/* the search: a box under the heading; while something stands in it the list below shows what was found */
+.j-find { position: absolute; left: var(--l); top: calc(var(--t) + 58px); width: 306px; height: 46px; box-sizing: border-box; display: flex; align-items: center; background: #fffaf0; border-radius: 8px; box-shadow: 0 0 0 1.5px rgba(23, 41, 44, .3), 0 2px 10px rgba(23, 41, 44, .14); }
+.j-find:focus-within { box-shadow: 0 0 0 2.5px var(--bridge), 0 2px 14px rgba(23, 41, 44, .2); }
+.j-find svg { flex: none; width: 21px; height: 21px; margin: 0 9px 0 13px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+.j-find input { flex: 1; min-width: 0; height: 100%; padding: 1px 0 0; border: 0; background: none; color: var(--ink); font: 600 17px/1 Commissioner, system-ui, sans-serif; outline: none !important; -webkit-appearance: none; appearance: none; user-select: text; -webkit-user-select: text; }
+.j-find input::placeholder { color: rgba(23, 41, 44, .58); font-weight: 500; }
+.j .j-wipe { flex: none; width: 44px; height: 44px; font-size: 25px; line-height: 1; } .j-wipe[hidden] { display: none; }
+.finding .j-maphead p { visibility: hidden; }
+.j-places { position: absolute; left: calc(var(--l) - 10px); top: calc(var(--t) + 232px); bottom: var(--b); width: 270px; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; scrollbar-width: none; -webkit-mask: linear-gradient(transparent, #000 10px calc(100% - 34px), transparent); mask: linear-gradient(transparent, #000 10px calc(100% - 34px), transparent); padding: 10px 0 34px; box-sizing: border-box; }
 .j-places button { flex: none; padding: 5px 10px 4px; font-size: 16px; font-weight: 600; text-align: left; border-radius: 5px; }
 .j-places button:hover, .j-places button:focus-visible { background: var(--rust); color: #fffaf0; outline: none; }
+.finding .j-places { top: calc(var(--t) + 108px); width: 326px; bottom: max(var(--b), var(--up, 0px)); gap: 1px; }
+.j .finding .j-places button { width: 100%; box-sizing: border-box; padding: 8px 12px 7px 10px; }
+.finding .j-places b { display: block; font-size: 16.5px; line-height: 1.2; font-weight: 700; } .finding .j-places span { display: block; margin-top: 1px; font-size: 14px; line-height: 1.25; font-weight: 500; opacity: .78; }
+.finding .j-places button.at { background: var(--rust); color: #fffaf0; } .finding .j-places button.at span { opacity: .9; }
+.finding .j-places button:not(.at):hover { background: rgba(23, 41, 44, .08); color: inherit; }
+.j-places p { margin: 6px 10px; font-size: 15.5px; }
 .j-zoom { position: absolute; right: var(--r); bottom: var(--b); display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: var(--paper); box-shadow: 0 2px 12px rgba(23, 41, 44, .25); }
 .j-zoom button { width: 44px; height: 44px; font-size: 24px; font-weight: 500; line-height: 1; }
 .j-zoom button + button { border-top: 1px solid rgba(23, 41, 44, .18); }
@@ -202,7 +216,9 @@ button.j-pad { background: rgba(23, 41, 44, .55); }
   .j-maphead { width: auto; right: 0; padding: var(--t) 150px 0 var(--l); } .j-maphead p, .j-maphead span { display: none; }
   .j-map::after { background: linear-gradient(rgba(247, 239, 223, .95), rgba(247, 239, 223, .8) 96px, rgba(247, 239, 223, 0) 150px); }
   .j-map .j-close { padding: 10px 14px 9px; font-size: 14px; }
-  .j-places { left: 0; right: 0; width: auto; top: calc(var(--t) + 48px); bottom: auto; flex-direction: row; overflow: auto; padding: 4px var(--l); gap: 4px; -webkit-mask: none; mask: none; }
+  .j-places { left: 0; right: 0; width: auto; top: calc(var(--t) + 102px); bottom: auto; flex-direction: row; overflow: auto; padding: 4px var(--l); gap: 4px; -webkit-mask: none; mask: none; }
+  .j-find { top: calc(var(--t) + 50px); left: var(--l); right: var(--r); width: auto; }
+  .finding .j-places { top: calc(var(--t) + 102px); left: calc(var(--l) - 4px); right: calc(var(--r) - 4px); width: auto; flex-direction: column; padding: 4px 0; gap: 3px; max-height: 60vh; }
   .j-places button { padding: 8px 13px 7px; font-size: 15px; background: rgba(255, 250, 240, .92); box-shadow: 0 1px 4px rgba(23, 41, 44, .2); white-space: nowrap; }
 }
 /* a tall narrow window: the handlebar fills the lower part from side to side, so what is to be read moves up */
@@ -239,7 +255,11 @@ button.j-pad { background: rgba(23, 41, 44, .55); }
   .j-pad.off { right: calc(env(safe-area-inset-right) + 37px); bottom: calc(env(safe-area-inset-bottom) + 126px); } .j-zone { height: 58%; } .j.touch .j-note { bottom: var(--b); max-width: calc(100vw - 420px); }
   .j-pause h2, .j h2 { font-size: 30px; } .j-panel { width: min(720px, calc(100vw - 2 * var(--l))); display: grid; grid-template-columns: 1fr 1fr; gap: 0 44px; align-content: center; } .j-panel h2, .j-count { grid-column: 1; } .j-count { margin-top: 6px; font-size: 15px; } .j-panel .j-go { margin: 12px 0 0; grid-column: 1; justify-self: start; } .j-row { margin-top: 8px; } .j-panel .j-row:nth-of-type(1) { grid-column: 2; grid-row: 1 / 3; } .j-panel .j-row:nth-of-type(2) { grid-column: 2; grid-row: 3; } .j-panel .j-row:nth-of-type(3) { grid-column: 2; grid-row: 4; } .j-links { grid-column: 1; grid-row: 4; margin-top: 10px; gap: 0 18px; align-self: start; } .j-row input, .j-seg { margin-top: 2px; }
   .j-thanks, .j-help { display: flex; } .j-help { width: min(760px, calc(100vw - 2 * var(--l))); } .j-help .j-list { display: flex; flex-wrap: wrap; gap: 0 40px; } .j-help .j-list h3 { margin-top: 8px; } .j-pause { background: rgba(15, 29, 32, .8); }
-  .j-maphead { width: 250px; padding-right: 0; } .j-maphead p, .j-maphead span { display: none; } .j-places { top: 52px; }
+  .j-maphead { width: 250px; padding-right: 0; } .j-maphead p, .j-maphead span { display: none; } .j-find { top: calc(var(--t) + 38px); height: 42px; } .j-places { top: calc(var(--t) + 86px); }
+  /* a phone on its side: with the keyboard up only a strip is left, so the answers stand in two columns */
+  .j-map.typing .j-maphead { display: none; } .j-map.typing .j-find { top: var(--t); width: min(520px, calc(100vw - var(--l) - var(--r) - 190px)); } .j-map.typing .j-places { top: calc(var(--t) + 46px); }
+  .j-map.finding .j-places { bottom: max(var(--b), var(--up, 0px)); max-height: none; } .j-map.typing.finding .j-places { width: auto; right: calc(var(--r) - 4px); display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 2px 6px; padding-bottom: 8px; -webkit-mask: none; mask: none; }
+  .j-map.typing.finding .j-places button:not(.at) { background: rgba(255, 250, 240, .9); } .finding .j-places button { min-height: 44px; } .finding .j-places b, .finding .j-places span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-motion: reduce) { .j *, .j *::before, .j *::after { transition-duration: .01s !important; animation-duration: .01s !important; } .j .j-fog, .j .j-hud { transition-duration: .4s !important; } .j-photo p { animation-duration: .01s !important; } }
 

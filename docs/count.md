@@ -21,6 +21,7 @@ Open Analytics (self-hosted, v0.8.0) shows how the game is used: https://analyti
 | `use:map` `pause` `park` `bell` `camera` `sound_off` `time_of_day` | used at all | |
 | `story_found` each time, `story:<title>` | | `story`, `found` how many so far |
 | `place_picked` each time, `pick:<place or kind>` | picked on the map | `kind`, `place` |
+| `map_search`, `search:<kind>` or `search:nothing` | an answer of the search was taken, or the map was left with nothing found | `found`, `kind` (address, corner, street, shop, spot, hood, place); never what was typed or which address |
 | `photo_taken` each time, `cable_car_held` | | |
 | `hit:wall`, `hit:car` .. | ran into something | |
 | `walk:got_off`, `walk:took_another_scooter`, `walked:1_min` .. | on foot (event `foot`, `ctx.foot`) | |
