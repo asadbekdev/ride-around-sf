@@ -1,5 +1,5 @@
 /** Hanging on: beside a cable car, G takes hold of one of its poles and the cable pulls the scooter up the hill too. G again, the brake or a turn of the bars lets go. */
-import type { Ctx } from '../../core/types'; import { SPIN, type Cable, type Sim } from './sim';
+import type { Ctx } from '../../core/types'; import { cap } from '../journey/caps'; import { SPIN, type Cable, type Sim } from './sim';
 const { abs, atan2, cos, max, min, sin } = Math, clamp = (v: number, a: number, b: number) => min(max(v, a), b), wrap = (a: number) => atan2(sin(a), cos(a));
 const CSS = 'position:absolute;left:50%;top:54%;transform:translateX(-50%);border:0;background:none;color:#fffaf0;font:600 16px/1.3 Commissioner,system-ui,sans-serif;text-shadow:0 1px 8px rgba(16,30,33,.8);padding:12px;cursor:pointer;opacity:0;transition:opacity .35s;pointer-events:none;touch-action:manipulation', KBD = 'display:inline-block;font:700 12.5px/1 Commissioner,system-ui,sans-serif;color:#17292c;background:#f7efdf;border-radius:5px;padding:5px 7px 4px;margin-right:8px;box-shadow:0 2px 0 rgba(23,41,44,.55)';
 export class Tow {
@@ -18,6 +18,6 @@ export class Tow {
   }
   frame() {
     const ctx = this.ctx, r = ctx.ride; this.near = null; if (!this.car && !ctx.cameraman && !r.locked) for (const c of this.sim.cars) { if (!c.live || c.state === SPIN) continue; const dx = r.x - c.x, dz = r.z - c.z; if (abs(dx) > 7 || abs(dz) > 7) continue; const a = dx * c.sy + dz * c.cy, l = abs(dx * c.cy - dz * c.sy); if (abs(a) < c.half && l < c.wide / 2 + 1.35 && cos(r.yaw - atan2(c.sy, -c.cy)) > .8 && abs(r.speed - c.speed) < 4.6) { this.near = c; break; } }
-    const t = this.car ? this.times < 3 ? 'let go' : '' : this.near && this.times < 6 ? 'hang on to the cable car' : ''; if (t === this.text) return; this.text = t; this.label.style.opacity = t ? '1' : '0'; this.label.style.pointerEvents = t ? 'auto' : 'none'; if (t) this.label.innerHTML = `<kbd style="${KBD}">G</kbd>${t}`;
+    const t = this.car ? this.times < 3 ? 'let go' : '' : this.near && this.times < 6 ? 'hang on to the cable car' : ''; if (t === this.text) return; this.text = t; this.label.style.opacity = t ? '1' : '0'; this.label.style.pointerEvents = t ? 'auto' : 'none'; if (t) this.label.innerHTML = `<kbd style="${KBD}">${cap('G')}</kbd>${t}`;
   }
 }

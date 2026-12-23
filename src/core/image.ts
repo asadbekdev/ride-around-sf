@@ -7,7 +7,7 @@ export const lean = { on: false };
 export const suited = (url: string) => { const m = lean.on && /([^/]+\/[^/]+)\.webp$/.exec(url); return m && has.has(m[1]) ? url.slice(0, -5) + '.s.webp' : url; };
 /** Whoever takes a bitmap closes it (core/shed.ts does so for textures). */
 export async function bitmap(url: string, o: ImageBitmapOptions = {}): Promise<ImageBitmap> {
-  const open = async (how?: RequestInit) => createImageBitmap(await get(suited(url), r => r.blob(), how), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...o }); try { return await open(); } catch (e) { if (!(e instanceof DOMException)) throw e; return open({ cache: 'reload' }); } // came, but cannot be unpacked: once more from the server
+  return get(suited(url), async r => createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...o })); // within the tries: one that came but cannot be read or unpacked is asked for again
 }
 /** The bare numbers of a picture, on wish drawn at another size. */
 export async function pixels(url: string, w = 0, h = 0): Promise<ImageData> {

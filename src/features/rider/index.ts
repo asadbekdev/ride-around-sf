@@ -15,7 +15,7 @@ export const feature: Feature = {
   name: 'rider', init(ctx) {
     root.name = 'rider'; root.rotation.order = 'YXZ'; ctx.scene.add(root); eyes(ctx);
     ctx.wait((async () => {
-      const [p, m, q, arms, cloth, jeans, shoes] = await Promise.all([pack('scooter.bin'), maps('scoot'), pack('rider.bin'), maps('arms'), maps('jacket'), maps('jeans'), maps('shoes')]); scooter = new Scooter(p, m, ctx.scene); body = new Body(q, { arms, cloth, jeans, shoes }, ctx.scene); const own = scooter, tune = () => own.plain(tier(ctx).plain, p); tune(); ctx.on('quality', tune); root.add(scooter.group, body.group);
+      const [p, m, q, arms, cloth, jeans, shoes] = await Promise.all([pack('scooter.bin'), maps('scoot'), pack('rider.bin'), maps('arms'), maps('jacket'), maps('jeans'), maps('shoes')]); scooter = new Scooter(p, m, ctx.scene); body = new Body(q, { arms, cloth, jeans, shoes }, ctx.scene); const own = scooter, tune = () => own.plain(tier(ctx).plain, p, ctx.rest); await ctx.rest(); await tune(); await ctx.rest(); ctx.on('quality', tune); root.add(scooter.group, body.group);
       lamp = new Lamp(p.meta.lamp, root); parked = new Parked(ctx, p, plain(m, ctx, true), plain(m, ctx, false), ctx.scene); ctx.scene.add(parked.group); afoot = new Afoot(ctx, parked, new Mark(p.meta, lamp, ctx.scene)); for (const f of early) f(); early.length = 0; Object.assign(feature, { scooter, body, parked, lamp, root, afoot, drawn: P });
     })());
     // the map: picked another one (the own one stays where it stands), parked (the camera goes up, the scooter is left), back to riding

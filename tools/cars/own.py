@@ -1,4 +1,4 @@
-"""Bodies of our own, built from nothing: `coach` (tech shuttle) and `bus`; `robo` (the driverless taxi) stands in waymo.py. make.py asks for them by spec['own'].
+"""Bodies of our own, built from nothing: `coach` (tech shuttle) and `bus`; the driverless taxis stand in files of their own: `robo` in waymo.py, `cyber` in cybercab.py, `zoox` in zoox.py. make.py asks for them by spec['own'].
 A cage of a few dozen points is rounded off by subdivision; panels, windows, lamps and gaps are cut into the skin along outlines drawn from the side, the front or above. Axes: x left, y up, z forward, metres.
 To look at one alone: Blender -b --python tools/cars/own.py -- robo shots/fleet"""
 import bpy, bmesh, math, sys, os
@@ -152,6 +152,12 @@ def sitter(x, y, z, k=1.0):
 def robo():
     """The driverless taxi: a file of its own."""
     import waymo; return waymo.build()
+def cyber():
+    """The Tesla Cybercab: cybercab.py."""
+    import cybercab; return cybercab.build()
+def zoox():
+    """The Zoox: zoox.py."""
+    import zoox; return zoox.build()
 def finish(parts, hubs):
     """All parts in one: soup, which moving part each triangle belongs to (1.. = place in hubs), inside or not."""
     H, names, w, ins, nw = [list(h) for h in hubs['wheel']], {}, [], [], 0

@@ -1,10 +1,10 @@
 /** HOW TO SHOW DOORS AND LAMPS (for traffic.ts and index.ts)
  *  fleet.add(kind, x, y, z, turn, q, look, steer, spin, lamps, here, sure, doors)
- *    doors  0 shut .. 1 open, any value between while they move (about 1.4 s from one to the other); only `bus`, `coach` and `robo` have doors that open (KINDS[k].doors says where), others ignore it. All doors of a car move together. For ROBO it is the rear door at the kerb, 65 degrees round its front edge (CAB in kinds.ts).
+ *    doors  0 shut .. 1 open, any value between while they move (about 1.4 s from one to the other); only `bus`, `coach` and the driverless taxis have doors that open (KINDS[k].doors says where), others ignore it. All doors of a car move together. For ROBO it is the rear door at the kerb, 65 degrees round its front edge (CAB in kinds.ts), for CYBER the door at the kerb, up and away, for ZOOX the two leaves at the kerb (cabs/*.json).
  *    lamps  bits, see paint.ts: BRAKE 1, LEFT 2, RIGHT 4, LIT 8, RUNNING 16. The blinking is the caller's: set LEFT or RIGHT on and off (as traffic.ts does); hazard lamps = LEFT | RIGHT together (HAZARD), on and off at about 1.45 Hz.
- *           For ROBO also STILL 32 (its sensors stand still) and SLOW 64 (they turn slowly, for one that waits at the kerb). Without them they spin. HAIL 128: the dome shows the rider's letters and nobody sits inside. EMPTY 256: nobody sits inside.
+ *           For driverless taxis also STILL 32 (its sensors stand still) and SLOW 64 (they turn slowly, for one that waits at the kerb). Without them they spin. HAIL 128: the dome shows the rider's letters and nobody sits inside. EMPTY 256: nobody sits inside.
  *  Draws any number of cars: collects, frame by frame, who is in view and at what level of detail, and hands each group to the GPU as one instanced mesh. */
-import * as THREE from 'three/webgpu'; import { loadPacked } from '../../core/pack'; import { tier } from '../../core/tiers'; import type { Ctx } from '../../core/types'; import type { TileData } from '../../core/tile'; import { KINDS, ROBO } from './kinds'; import { STRIDE, SIDE, type Parked } from './build'; import { caster, gloss, materials, SLOW, STILL, under, WINDOW } from './paint'; import { picture } from '../../core/picture'; import { HEAD, put, TAIL } from '../../core/beams';
+import * as THREE from 'three/webgpu'; import { loadPacked } from '../../core/pack'; import { tier } from '../../core/tiers'; import type { Ctx } from '../../core/types'; import type { TileData } from '../../core/tile'; import { alone, KINDS } from './kinds'; import { STRIDE, SIDE, type Parked } from './build'; import { caster, gloss, materials, SLOW, STILL, under, WINDOW } from './paint'; import { picture } from '../../core/picture'; import { HEAD, put, TAIL } from '../../core/beams';
 const N = 12;       // numbers per instance: at (4), turn (4), look (4)
 /** One instanced mesh with room for more. */
 class Group {
@@ -29,7 +29,7 @@ export class Fleet {
         const [v, n, s, hard, soft] = l, g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), hub = new Float32Array(n * 4); for (let q = 0; q < n * 3; q++) pos[q] = a.pos[v * 3 + q] / 4000; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(a.nrm.slice(v * 4, (v + n) * 4), 4, true)); g.setAttribute('mat', new THREE.BufferAttribute(a.mat.slice(v * 4, (v + n) * 4), 4, true));
         if (k < 2) { g.setAttribute('uv', new THREE.BufferAttribute(a.uv.slice(v * 2, (v + n) * 2), 2, true)); for (let q = 0; q < n; q++) { const w = a.mat[(v + q) * 4] >> 4; if (w) { const h = car.hubs[w - 1]; hub.set([h[0], h[1], h[2], h[4] ?? (w < 3 ? 1 : 2)], q * 4); } } g.setAttribute('hub', new THREE.BufferAttribute(hub, 4)); }
         else { const c = new Uint8Array(a.uv.buffer, a.uv.byteOffset + v * 4, n * 4).slice(), lin = (b: number) => Math.round(255 * Math.pow(b / 255, 2.2)); for (let q = 0; q < c.length; q++) if (q % 4 < 3) c[q] = lin(c[q]); g.setAttribute('col', new THREE.BufferAttribute(c, 4, true)); }
-        if (!k) g.setAttribute('tint', new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, q) => car.id === 'electric' ? .9 : car.id === 'bus' ? .42 : car.id === 'robo' ? a.mat[(v + q) * 4 + 2] / 255 : car.id === 'coach' ? (a.mat[(v + q) * 4] & 15) === WINDOW ? .86 : .4 : .7), 1));
+        if (!k) g.setAttribute('tint', new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, q) => car.id === 'electric' ? .9 : car.id === 'bus' ? .42 : alone(i) ? a.mat[(v + q) * 4 + 2] / 255 : car.id === 'coach' ? (a.mat[(v + q) * 4] & 15) === WINDOW ? .86 : .4 : .7), 1));
         g.setIndex(new THREE.BufferAttribute(a.idx.slice(s, s + hard + soft), 1)); return { g, hard, soft };
       });
       const sets = [new Group(geo[0].g, mats.near, 0, geo[0].hard, 16), new Group(geo[1].g, mats.middle, 0, geo[1].hard, 48), new Group(geo[2].g, mats.far, 0, geo[2].hard, 128), new Group(geo[3].g, mats.far, 0, geo[3].hard, 512)], pane = new Group(geo[0].g, mats.pane, geo[0].hard, geo[0].soft, 16, 3), shade = new Group(geo[2].g, sh, 0, geo[2].hard, 48);
@@ -60,7 +60,7 @@ export class Fleet {
       const px = lot.x, pz = lot.z, p = lot.p!, dx = Math.max(px - e.x, 0, e.x - px - 256), dz = Math.max(pz - e.z, 0, e.z - pz - 256); if (dx * dx + dz * dz > R * R) continue;
       for (let c = 0; c < SIDE * SIDE; c++) {
         const n = p.runs[c * 2 + 1]; if (!n) continue; const b = p.balls, x = px + b[c * 4], y = b[c * 4 + 1], z = pz + b[c * 4 + 2], r = b[c * 4 + 3], d = Math.hypot(x - e.x, y - e.y, z - e.z) - r; if (d > R) continue; S.center.set(x, y, z); S.radius = r; const seen = F.intersectsSphere(S); if (!seen && d > this.shadows * this.scale) continue;
-        const a = p.cars; for (let i = p.runs[c * 2], q = i * STRIDE, end = i + n; i < end; i++, q += STRIDE) this.add(a[q + 9], px + a[q], a[q + 1], pz + a[q + 2], a, q + 3, a[q + 7], a[q + 8], a[q + 7] * 50, a[q + 9] === ROBO ? a[q + 7] * 7.3 % 1 < .6 ? SLOW : STILL : 0, 1, false);
+        const a = p.cars; for (let i = p.runs[c * 2], q = i * STRIDE, end = i + n; i < end; i++, q += STRIDE) this.add(a[q + 9], px + a[q], a[q + 1], pz + a[q + 2], a, q + 3, a[q + 7], a[q + 8], a[q + 7] * 50, alone(a[q + 9]) ? a[q + 7] * 7.3 % 1 < .6 ? SLOW : STILL : 0, 1, false);
       }
     }
   }

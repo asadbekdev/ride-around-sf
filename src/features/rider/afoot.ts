@@ -1,6 +1,6 @@
 /** The scooter while the player walks (docs/walk.md): it stands up onto its stand, waits, and is taken again, or another one is. Reads ctx.foot, writes foot.near. Nothing is allocated while one stands about. */
-import * as THREE from 'three/webgpu'; import type { Ctx } from '../../core/types'; import type { Solid } from '../../core/world'; import type { Foot } from '../../core/foot'; import { ROAD, WATER } from '../../core/tile'; import type { Parked, Spot } from './parked'; import type { Mark } from './mark'; import { ASKEW, HINGE, LEG, OUT } from './scooter';
-const { abs, atan, atan2, cos, exp, hypot, max, min, sin, PI } = Math, sm = (a: number, b: number, x: number) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, wrap = (x: number) => atan2(sin(x), cos(x)), mix = (a: number, b: number, k: number) => a + (b - a) * k;
+import * as THREE from 'three/webgpu'; import type { Ctx } from '../../core/types'; import type { Solid } from '../../core/world'; import type { Foot } from '../../core/foot'; import { ROAD, WALK, WATER } from '../../core/tile'; import type { Parked, Spot } from './parked'; import type { Mark } from './mark'; import { ASKEW, HINGE, LEG, OUT } from './scooter';
+const AWAY = [0, 1.5, -1.5, 3, -3, 5, -5, 8, -8], { abs, atan, atan2, cos, exp, hypot, max, min, sin, PI } = Math, sm = (a: number, b: number, x: number) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, wrap = (x: number) => atan2(sin(x), cos(x)), mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Place and turns of the scooter as three.js has them (order YXZ, ry = -yaw), bar, stand. */
 export interface Pose { x: number; y: number; z: number; rx: number; ry: number; rz: number; steer: number; stand: number; leg: number }
 export const pose = (): Pose => ({ x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, steer: 0, stand: 0, leg: LEG }); const copy = (a: Pose, b: Pose) => Object.assign(a, b);
@@ -15,6 +15,7 @@ export class Afoot {
   /** The blink of its lamps when it comes into reach again. */ get flash() { return this.mark.own; }
   constructor(private ctx: Ctx, private parked: Parked, private mark: Mark) {
     ctx.on('foot', (v: any) => { if (v && !v.on && v.x !== undefined && this.mode === OFF) { let d = .5; for (const s of this.close) { const e = hypot(s.px - v.x, s.pz - v.z); if (e < d) { d = e; this.best = s; } } this.mount(); } });      // the one he walked up to, whatever is nearer now
+    ctx.on('seated', (v: any) => { const S = ctx.foot?.scooter; if (v.on && this.mode === OFF && S) this.aside(S); });      // while the picture changes to the seat
   }
   /** Picked another one on the map: if one stands beside the own one, it stays there. */
   picked() { if (this.mode === OFF && this.mine) { this.parked.show(null); this.parked.leave(this.mine); this.mine = null; this.far = true; } }
@@ -23,10 +24,27 @@ export class Afoot {
     const W = this.ctx.world, s = sin(yaw), c = -cos(yaw), A = W.ground(x + s * HALF, z + c * HALF, y + .3).y, B = W.ground(x - s * HALF, z - c * HALF, y + .3).y; out.x = x; out.y = (A + B) / 2 - .004; out.z = z; out.rx = atan((A - B) / HALF / 2); out.ry = -yaw; out.steer = ASKEW; out.stand = 1;
     const lx = x + c * .15, lz = z - s * .15, L = W.ground(lx, lz, y + .3).y + .004; out.rz = min(.15, max(.05, .075 + atan((out.y - L) / .15))); M.compose(P.set(out.x, out.y, out.z), Q.setFromEuler(E.set(out.rx, out.ry, out.rz, 'YXZ')), ONE); P.copy(HINGE).applyMatrix4(M); V.copy(OUT).transformDirection(M); out.leg = min(.18, max(.105, (L - P.y) / min(-.3, V.y)));
   }
+  /** What stands in the street is in everybody's way: cars wait behind it, and so does the taxi one has just got into. When nobody looks it is put onto the pavement, beside the kerb. */
+  private aside(s: { x: number; y: number; z: number; yaw: number }): boolean {
+    const W = this.ctx.world, g0 = W.ground(s.x, s.z, s.y + .5); if (g0.deck || g0.cls !== ROAD) return false; const g = this.ctx.graph.nearest(s.x, s.z, 18, e => !!e.ride && !e.tunnel && !e.bridge); if (!g) return false; const own = g.side > 0 ? 1 : -1, yaw = atan2(g.dx, -g.dz);
+    const free = (x: number, z: number, y: number) => { const q = W.ground(x, z, y + .5); return !q.deck && q.cls === WALK && abs(q.y - y) < .35 && !W.collide(x, z, .28, q.y).hit; };
+    for (const e of [own, -own]) for (const a of AWAY) { const kerb = e > 0 ? g.edge.wr : g.edge.wl; for (let d = max(.5, kerb - .8); d < kerb + 2.5; d += .2) {
+      const u = -g.dz * e, v = g.dx * e, q = W.ground(g.x + g.dx * a + u * d, g.z + g.dz * a + v * d, s.y + 1.5); if (q.deck || q.cls !== WALK) continue; const x = g.x + g.dx * a + u * (d + .4), z = g.z + g.dz * a + v * (d + .4); if (free(x, z, q.y) && free(x + g.dx * .6, z + g.dz * .6, q.y) && free(x - g.dx * .6, z - g.dz * .6, q.y)) { s.x = x; s.z = z; s.y = q.y; s.yaw = cos(yaw - s.yaw) < 0 ? wrap(yaw + PI) : yaw; return true; } break;
+    } } return false;
+  }
+  /** Nobody sees what happens there. */
+  private unseen(x: number, z: number, m: number) { const c = this.ctx.camera, dx = x - c.position.x, dz = z - c.position.z, d = hypot(dx, dz); if (d < m) return false; if (d > 90) return true; c.getWorldDirection(V); return dx * V.x + dz * V.z < 0; }
+  private tidied = 0; private tidy = new WeakSet<Spot>();
+  /** Once a second: does one of the player's scooters stand in the street, and is he away? */
+  private clean(dt: number, f: Foot) {
+    if ((this.tidied += dt) < 1) return; this.tidied = 0; const S = f.scooter; if (this.mode === OFF && S && this.mine && this.age > 4 && !f.seated && this.unseen(S.x, S.z, 12)) this.aside(S);
+    for (const s of this.parked.left) if (!this.tidy.has(s) && this.unseen(s.px, s.pz, 12)) { this.tidy.add(s); const n = { x: s.px, y: s.py, z: s.pz, yaw: -s.ry }; if (this.aside(n)) { const T = pose(); this.rest(n.x, n.y, n.z, n.yaw, T); this.parked.remove(s); const t = this.parked.put(T.x, T.y, T.z, T.rx, T.ry, T.rz, 7); this.tidy.add(t); this.parked.leave(t); break; } }
+  }
   /** Who has the scooter? P: how it was drawn last. Before anything is drawn. */
   frame(dt: number, P: Pose) {
     const c = this.ctx, f = c.foot, m = f?.mix ?? 0; if (!f) return; this.push += dt;
     if (this.mode !== OFF && f.on && !(this.mode === ON && m <= this.last)) this.leave(f, P); else if (this.mode === OFF && !f.on) { if (m > 0) this.mount(); else { /* a trip by map: the own one is seen where it stood until the camera has landed */ this.parked.show(this.mine); this.mode = RIDES; this.clear(); this.far = false; this.power = 1; this.off = 0; } } else if (this.mode === ON && m <= 0 && !f.on) { this.mode = RIDES; this.off = 0; }
+    this.clean(dt, f);
     this.last = m; const S = f.scooter; if (this.mode === OFF && S) {
       this.age += dt; const w = this.was; if (S.x !== w.x || S.z !== w.z) { const y = this.to.y; this.rest(S.x, S.y, S.z, S.yaw, this.to); this.from.x += S.x - w.x; this.from.y += this.to.y - y; this.from.z += S.z - w.z; w.x = S.x; w.z = S.z; if (this.mine) { this.parked.show(null); this.mine = null; } }
       if (m >= 1 && !this.mine && !this.far) { this.mine = this.parked.put(this.to.x, this.to.y, this.to.z, this.to.rx, this.to.ry, this.to.rz, 7); this.stamp = -1; }

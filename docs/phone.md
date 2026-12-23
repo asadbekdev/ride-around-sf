@@ -5,7 +5,7 @@ T takes it out and puts it away (a button on touch screens). A black iPhone 18 P
 
 **Code** `src/features/phone/`
 - `index.ts` `Phone`: home screen, apps, keys (arrows, Enter, Backspace; the mouse is free while it is up), `badge()` what the edge says, `buzz()`. Walking and riding go on meanwhile.
-- An app is `{ id, name, icon, open(page) | run(), close(), frame(dt), back() }`; `phone.add(app, first)`. What can be tapped carries `data-go`. Now: Waymo (docs/cab.md), Map, Camera.
+- An app is `{ id, name, icon, open(page) | run(), close(), frame(dt), back() }`; `phone.add(app, first)`. What can be tapped carries `data-go`. Now: Waymo, Zoox, Robotaxi (docs/cab.md), Map, Camera.
 - `mini.ts` the small map inside an app: `fit(points)`, `dots`, `line`.
 - `public/phone/wall.webp`, `night.webp` the wallpaper by day and by night: pictures of the game itself.
 - `people/player.ts` `hold()`: the right arm brings it up before the chest, the head looks down at it (`tel` 0..1). `sound/phone.ts`: its sounds, all made here, none of Apple's.

@@ -9,7 +9,7 @@ class LeafLight extends (THREE as any).PhysicalLightingModel {
     reflectedLight.directDiffuse.addAssign(lightColor.mul(diffuseColor.rgb.mul(hit).add(this.through.mul(thru))).mul(1 / Math.PI)); const h = normalize(lightDirection.add(V)); reflectedLight.directSpecular.addAssign(lightColor.mul(normalView.dot(h).clamp().pow(22).mul(this.shine).mul(nl.clamp())));
   }
   // the light of the sky comes through leaves as well as off them; without that a crown in the shade is black
-  indirectDiffuse(b: any) { super.indirectDiffuse(b); b.context.reflectedLight.indirectDiffuse.mulAssign(mix(float(1), float(1.5), this.leaf)); }
+  indirectDiffuse(b: any) { super.indirectDiffuse(b); b.context.reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), vec3(2, 2.15, 1.3), this.leaf)); /* what comes through is yellow-green */ }
   // bent normals often look away from the eye, where every surface shines: leaves must not
   indirectSpecular(b: any) { super.indirectSpecular(b); b.context.reflectedLight.indirectSpecular.mulAssign(mix(float(1), float(.18), this.leaf)); }
 }

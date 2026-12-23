@@ -1,7 +1,7 @@
 /** From light to picture: the tone curve (also used when there are no passes) and the chain of passes. */
 import * as THREE from 'three/webgpu'; import * as TSL from 'three/tsl'; import { bloom } from 'three/addons/tsl/display/BloomNode.js'; import type { Ctx } from '../../core/types';
 const { Fn, Loop, If, int, uv, rtt, screenSize, cross, normalize, reference, uniformArray, vec2, vec3, vec4, float, mat3, max, min, clamp, log2, pow, mix, dot, pass, renderOutput, screenUV, screenCoordinate, uniform, smoothstep, fract, sin, luminance } = TSL as any;
-export const LOOK = { power: 1.5, slope: 1.17, sat: 1.42, vignette: .13, bloom: .14, from: 1.5, ao: .85, /** by night: a softer curve, so that the dark parts keep their drawing; more colour, more glow, glow from darker lamps on */ soft: -.45, flat: -.12, late: -.04, shine: 1.5, early: .6 };
+export const LOOK = { power: 1.55, slope: 1.18, sat: 1.42, vignette: .13, bloom: .14, from: 1.5, ao: .85, /** by night: a softer curve, so that the dark parts keep their drawing; more colour, more glow, glow from darker lamps on */ soft: -.5, flat: -.13, late: -.04, shine: 1.5, early: .6 };
 /** How much night it is: colours get fuller and lamps glow wider, as a camera sees them. */ export const dusk = uniform(0);
 /** Pictures whose many samples are thrown away after merging (see chain). */
 let merged: any = null, seen = false;

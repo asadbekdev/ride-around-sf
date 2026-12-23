@@ -12,16 +12,16 @@
 [ ] Panhandle, Golden Gate Bridge west side, Golden Gate Park | the street graph has no cycle ways, so nobody cycles there | s2: add highway=cycleway of some length as edges only for features/wheels | open: as edges they would become roadway with kerbs, crossings and decks; needs a class that s3, x_ground, x_bridges and x_furniture leave alone
 [x] Clarion Alley | missing from the street graph | s2: keep named alleys | done: `ALLEYS` in x_today.py, 18 more with it
 [ ] 1259,-4543 | Aquatic Park, Municipal Pier: class plaza, but the land there is 5 to 9 m below the sea, so nobody can walk onto it | a deck or land at about 3 m | open
-[ ] -3662,-76 | Crossover Drive: the deck lies up to 1.8 m above the land beside it, with a pocket 20 m long between two decks (foot.ts does not let one in) | land up to the deck, or a rail | open
-[ ] 4150,-758 | 3rd Street Bridge: a crack without ground between the road's deck and the pavement (foot.ts and ride.ts step over it) | decks that touch | open
+[ ] -3662,-76 | Crossover Drive: the deck lies up to 1.8 m above the land beside it, with a pocket 20 m long between two decks (foot.ts does not let one in) | land up to the deck, or a rail | open: along the road deck and land meet now (no step over 6 cm); the pocket beside it stays, up to 2 m deep
+[ ] 4150,-758 | 3rd Street Bridge: a crack without ground between the road's deck and the pavement (foot.ts and ride.ts step over it) | decks that touch | road done: slabs at the ends of the decks (`slab` in x_bridges.py), land and deck meet at 4.0 m, largest step 14 cm; the pavement's own crack not ridden again
 [x] Market Street, 10th to Steuart | private cars still drive there | features/cars/traffic.ts: on `Market Street` between x 1620 and 3630 only buses, taxis and robotaxis | done: `CLOSED` and `shut` in traffic.ts
 [x] Valencia Street, 15th to 23rd | the bicycle lane runs between traffic and parked cars; since 2025 it is at the kerb | x_ground (paint), wheels, graph.kerb() and s5 together | done: pipeline/x_valencia.py, `kerbside()` in core/graph.ts, features/wheels; still missing: parklets, corner islands, the true width south of 19th
 [x] Dogpatch, Potrero, Folsom Street, Japantown | long side walls of corner houses and the upper floors beside lower neighbours are plain | features/houses, features/blocks: a few windows, vents or a painted wall | done: `bare()` in features/blocks, the same rules in features/houses; corrugated walls, towers and churches stay as they are
-[ ] whole city | crowns of trees in the shade are very dark; real leaves let light through | the leaf material (features/trees) | open
+[x] whole city | crowns of trees in the shade are very dark; real leaves let light through | the leaf material (features/trees) | done: the light of the sky comes through leaves in yellow-green (`indirectDiffuse` in trees/material.ts)
 [x] whole city | the new clouds throw no shadows on the ground | features/light/clouds.ts has the cover per direction; project it along the sun | done: features/light/cast.ts, on `high` and `mid`
 [x] 2980,1400 | US-101: a taxi stands sunk in the road | features/cars | done: the lanes follow the slope of the ground (x_freeway.py, features/freeway)
 [x] 4214,-2717 | Pier 14: people and camera can get under the deck | features/bridges, foot.ts | done: a railing all round, nobody gets off the edge
-[ ] Presidio, eastern tunnel | the tunnel has no mouth, the road just goes into the hill | features/bridges | open
+[x] Presidio, eastern tunnel | the tunnel has no mouth, the road just goes into the hill | features/bridges | done: portals at every end (`mouths` in x_bridges.py)
 [ ] Sutro Baths, Cliff House | bushes and a path of the tile run over the platform; bits of pale concrete show under the terrace | x_parks / landmarks/cliffhouse.ts | open
 [ ] landmarks | shaders of landmarks far from the start are made while riding | `ctx.warm.early` | open
 [ ] phones | smoothness was measured on the Mac only, never on a real iPhone | measure on a device | open

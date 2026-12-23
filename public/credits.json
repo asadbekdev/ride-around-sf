@@ -1416,5 +1416,13 @@
   "url": "https://support.apple.com/en-us/148590",
   "licence": "iPhone is a trademark of Apple Inc., which has nothing to do with this game and does not endorse it",
   "changed": "our own drawing and model after the published measurements, without a logo"
+ },
+ {
+  "for": "city",
+  "name": "DataSF: curbs and islands",
+  "by": "City and County of San Francisco",
+  "url": "https://data.sfgov.org/d/emxt-b6yg",
+  "licence": "PDDL 1.0 (public domain)",
+  "changed": "used to set the kerbs of narrow streets"
  }
 ]

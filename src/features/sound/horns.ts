@@ -1,6 +1,6 @@
 /** Car horns (made in street.ts, `horn0` to `horn10`): which car has which, and how it is pressed. The same car always has the same horn at the same pitch. */
 import { rnd, type Mix } from './mix';
-const OF: Record<string, number[]> = { fit: [0, 1], hatch: [1, 0, 2], electric: [1, 3], robo: [1], hybrid: [2, 1], sedan: [2, 3, 6], wagon: [6, 5], cuv: [4, 2], suv: [4, 3], minivan: [7, 4], van: [7, 5], pickup: [5, 6], taxi: [8], truck: [9], bus: [10], trolleybus: [10], coach: [10] }, ANY = [1, 2, 3, 4, 5, 7];
+const OF: Record<string, number[]> = { fit: [0, 1], hatch: [1, 0, 2], electric: [1, 3], robo: [1], cyber: [1], zoox: [3], hybrid: [2, 1], sedan: [2, 3, 6], wagon: [6, 5], cuv: [4, 2], suv: [4, 3], minivan: [7, 4], van: [7, 5], pickup: [5, 6], taxi: [8], truck: [9], bus: [10], trolleybus: [10], coach: [10] }, ANY = [1, 2, 3, 4, 5, 7];
 export const hornOf = (kind: string, id: number) => { const l = OF[kind] ?? ANY; return 'horn' + l[(Math.imul(id | 0, 40503) >>> 3) % l.length]; }, pitchOf = (id: number) => .965 + ((id * 37 | 0) % 15 + 15) % 15 * .005;
 /** Seconds pressed, let go, pressed ... */
 export const TAP = [.13], SHORT = [.3], TWO = [.11, .13, .17], FIRM = [.55], LONG = [1.9], ANGRY = [.28, .16, 2.3];

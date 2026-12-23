@@ -111,6 +111,7 @@ button.j-pad { background: rgba(23, 41, 44, .55); }
 .j-maphead, .j-find, .j-places, .j-zoom, .j-map .j-close, .j-tip, .j-card { z-index: 1; }
 .j h2 { margin: 0; font-size: 38px; line-height: 1; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }
 .j-maphead p { margin: 74px 0 0; font-size: 15.5px; line-height: 1.4; }
+.j .j-more p { display: block; margin-top: 2px; } .j-more a, .j-more button { padding: 0; color: inherit; font: inherit; font-weight: 650; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; pointer-events: auto; }
 /* the search: a box under the heading; while something stands in it the list below shows what was found */
 .j-find { position: absolute; left: var(--l); top: calc(var(--t) + 58px); width: 306px; height: 46px; box-sizing: border-box; display: flex; align-items: center; background: #fffaf0; border-radius: 8px; box-shadow: 0 0 0 1.5px rgba(23, 41, 44, .3), 0 2px 10px rgba(23, 41, 44, .14); }
 .j-find:focus-within { box-shadow: 0 0 0 2.5px var(--bridge), 0 2px 14px rgba(23, 41, 44, .2); }
@@ -119,7 +120,7 @@ button.j-pad { background: rgba(23, 41, 44, .55); }
 .j-find input::placeholder { color: rgba(23, 41, 44, .58); font-weight: 500; }
 .j .j-wipe { flex: none; width: 44px; height: 44px; font-size: 25px; line-height: 1; } .j-wipe[hidden] { display: none; }
 .finding .j-maphead p { visibility: hidden; }
-.j-places { position: absolute; left: calc(var(--l) - 10px); top: calc(var(--t) + 232px); bottom: var(--b); width: 270px; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; scrollbar-width: none; -webkit-mask: linear-gradient(transparent, #000 10px calc(100% - 34px), transparent); mask: linear-gradient(transparent, #000 10px calc(100% - 34px), transparent); padding: 10px 0 34px; box-sizing: border-box; }
+.j-places { position: absolute; left: calc(var(--l) - 10px); top: max(calc(var(--t) + 232px), var(--low, 0px)); bottom: var(--b); width: 270px; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; scrollbar-width: none; -webkit-mask: linear-gradient(transparent, #000 10px calc(100% - 34px), transparent); mask: linear-gradient(transparent, #000 10px calc(100% - 34px), transparent); padding: 10px 0 34px; box-sizing: border-box; }
 .j-places button { flex: none; padding: 5px 10px 4px; font-size: 16px; font-weight: 600; text-align: left; border-radius: 5px; }
 .j-places button:hover, .j-places button:focus-visible { background: var(--rust); color: #fffaf0; outline: none; }
 .finding .j-places { top: calc(var(--t) + 108px); width: 326px; bottom: max(var(--b), var(--up, 0px)); gap: 1px; }
@@ -145,51 +146,46 @@ button.j-pad { background: rgba(23, 41, 44, .55); }
 .j .j-go { display: block; margin-top: 14px; padding: 13px 24px 12px; border-radius: 8px; background: var(--bridge); background: var(--rust); color: #fffaf0; font-size: 17px; font-weight: 700; }
 .j .j-go:hover { background: #bd3d27; }
 
-/* ---- pause */
-.j-pause { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity .35s, visibility 0s .35s; background: linear-gradient(90deg, rgba(15, 29, 32, .9) 0, rgba(15, 29, 32, .78) 380px, rgba(15, 29, 32, .16) 760px); }
+/* ---- pause: words over a city out of focus. On the left what one can do, on the right the hour and the keys of the moment. The settings: settings.css */
+.j-pause { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity .3s, visibility 0s .3s; }
 .j-pause.on { visibility: visible; opacity: 1; transition-delay: 0s; pointer-events: auto; }
-.j-panel { position: absolute; left: max(6vw, var(--l)); top: 0; bottom: 0; width: min(380px, calc(100vw - 2 * var(--l))); display: flex; flex-direction: column; justify-content: center; padding: var(--t) 0 var(--b); box-sizing: border-box; transition: opacity .3s, transform .4s; }
-.j-pause h2 { font-size: 54px; }
-.j-count { margin: 12px 0 0; font-size: 17px; }
-.j-panel .j-go { align-self: flex-start; margin: 26px 0 14px; }
-.j-row { display: grid; grid-template-columns: auto 1fr; align-items: baseline; margin-top: 20px; font-size: 16px; }
+.j-pause::before { content: ''; position: absolute; inset: 0; background: rgba(13, 26, 29, .6); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); transition: opacity .3s; }
+.j-panel { position: absolute; left: max(6vw, var(--l), calc(50vw - 430px)); top: 0; bottom: 0; width: min(560px, calc(100vw - 2 * var(--l))); display: flex; flex-direction: column; padding: max(9vh, var(--t)) 0 var(--b); box-sizing: border-box; outline: none !important; transition: opacity .25s, transform .4s cubic-bezier(.2, .9, .25, 1); }
+.j-main { left: 0; right: 0; margin: 0 auto; width: min(860px, calc(100vw - 2 * max(6vw, var(--l)))); display: grid; grid-template-columns: 300px 380px; justify-content: space-between; align-content: center; align-items: start; padding: var(--t) 0 var(--b); overflow: auto; scrollbar-width: none; }
+.j-pause h2 { font-size: 52px; }
+.j-count { margin: 10px 0 0; font-size: 15.5px; opacity: .78; }
+.j-on { display: flex; align-items: center; gap: 14px; margin: 26px 0 0; } .j .j-on .j-go { margin: 0; padding: 14px 26px 13px; font-size: 18px; }
+.j-panel .j-go { align-self: flex-start; }
+.j .j-pause .j-go:focus-visible, .j-pause button:focus-visible { outline: 2px solid #fffaf0; outline-offset: 3px; border-radius: 6px; }
+/* the key of a thing stands small at its right, as in any menu */
+.j-menu { margin-top: 24px; }
+.j .j-menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 0 7px; font-size: 19px; line-height: 1.25; font-weight: 620; text-align: left; }
+.j-menu kbd, .j-on kbd { background: none; box-shadow: none; color: inherit; opacity: .62; font-size: 13.5px; font-weight: 650; padding: 0; margin: 0; } .j-menu kbd { min-width: 18px; }
+.j-menu button:hover span, .j-menu button:focus-visible span { text-decoration: underline; text-decoration-color: var(--poppy); text-decoration-thickness: 2px; text-underline-offset: 5px; } .j-menu button:hover kbd { opacity: 1; }
+.j-less { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 20px; font-size: 15px; } .j-less button { padding: 5px 0; opacity: .78; } .j-less button:hover { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
+.j-row { display: grid; grid-template-columns: auto 1fr; align-items: baseline; font-size: 16px; } .j-row + .j-row { margin-top: 18px; }
 .j-row label { font-weight: 700; }
-.j-row output { text-align: right; }
-.j-row input, .j-seg { grid-column: 1 / -1; margin: 10px 0 0; }
-.j input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: none; cursor: pointer; }
-.j input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--lime) var(--at, 0), rgba(255, 250, 240, .3) var(--at, 0)); }
-.j input[type=range]::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--lime) var(--at, 0), rgba(255, 250, 240, .3) var(--at, 0)); }
-.j input[type=range].j-hour::-webkit-slider-runnable-track { background: linear-gradient(90deg, #1c2a49 0 19%, #8b6a7c 24%, #f0b27c 28%, #a9cbd8 37%, #8fc0d8 52%, #b9cfcf 66%, #f3bd6d 77%, #d9705c 81%, #47405f 86%, #1c2a49 92%); }
-.j input[type=range].j-hour::-moz-range-track { background: linear-gradient(90deg, #1c2a49 0 19%, #8b6a7c 24%, #f0b27c 28%, #a9cbd8 37%, #8fc0d8 52%, #b9cfcf 66%, #f3bd6d 77%, #d9705c 81%, #47405f 86%, #1c2a49 92%); }
-.j input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px; border-radius: 50%; background: #fffaf0; box-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
-.j input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fffaf0; box-shadow: 0 2px 8px rgba(0, 0, 0, .45); }
-.j-seg { display: flex; border-radius: 8px; overflow: hidden; background: rgba(255, 250, 240, .14); }
-.j-seg button { flex: 1; padding: 10px 0 9px; font-weight: 600; }
-.j-seg button + button { border-left: 1px solid rgba(255, 250, 240, .2); }
-.j-seg button:hover { background: rgba(255, 250, 240, .14); }
-.j-seg button[aria-pressed=true] { background: var(--paper); color: var(--ink); }
-.j-links { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 28px; }
-.j-links button { padding: 6px 0; font-weight: 600; text-decoration: underline; text-decoration-color: rgba(255, 250, 240, .45); text-underline-offset: 5px; text-decoration-thickness: 1.5px; }
-.j-links button:hover { text-decoration-color: var(--poppy); }
-.j-thanks { opacity: 0; visibility: hidden; transform: translateX(30px); width: min(560px, calc(100vw - 2 * var(--l))); justify-content: flex-start; padding-top: max(7vh, var(--t)); }
-.thanks .j-thanks { opacity: 1; visibility: visible; transform: none; }
-.thanks .j-panel:not(.j-thanks) { opacity: 0; visibility: hidden; transform: translateX(-30px); }
-.j-pause.thanks { background: rgba(15, 29, 32, .92); }
-.j-pause.keys { background: rgba(15, 29, 32, .92); }
-.keys .j-panel:not(.j-help) { opacity: 0; visibility: hidden; transform: translateX(-30px); }
-.j-help { opacity: 0; visibility: hidden; transform: translateX(30px); }
-.keys .j-help { opacity: 1; visibility: visible; transform: none; }
-.j-help .j-list { flex: 0 1 auto; }
-.j-help .j-list h3 { text-transform: none; margin: 18px 0 8px; }
-.j-help .j-list p { display: grid; grid-template-columns: 124px 1fr; align-items: baseline; margin: 6px 0 0; line-height: 1.3; }
-.j-help kbd { margin-right: 4px; }
-/* wide screens have room for the keys beside the pause */
-@media (min-width: 1000px) and (min-height: 640px) {
-  .j:not(.touch) .j-only, .j:not(.touch) .j-help h2, .j:not(.touch) .j-help .j-go { display: none; }
-  .j:not(.touch) .j-help { left: max(calc(6vw + 480px), 45vw); width: 380px; opacity: 1; visibility: visible; transform: none; transition: none; }
-  .j:not(.touch) .thanks .j-help { opacity: 0; visibility: hidden; }
-  .j:not(.touch) .j-pause:not(.thanks) { background: linear-gradient(90deg, rgba(15, 29, 32, .9) 0, rgba(15, 29, 32, .8) 62%, rgba(15, 29, 32, .3) 100%); }
-}
+.j-row output { text-align: right; opacity: .78; font-feature-settings: 'tnum'; }
+.j-row input { grid-column: 1 / -1; margin: 5px 0 0; }
+.j input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; background: none; cursor: pointer; }
+.j input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fffaf0 var(--at, 0), rgba(255, 250, 240, .28) var(--at, 0)); }
+.j input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fffaf0 var(--at, 0), rgba(255, 250, 240, .28) var(--at, 0)); }
+.j input[type=range].j-hour::-webkit-slider-runnable-track { background: linear-gradient(90deg, #40558c 0 19%, #8b6a7c 24%, #f0b27c 28%, #a9cbd8 37%, #8fc0d8 52%, #b9cfcf 66%, #f3bd6d 77%, #d9705c 81%, #5d5480 86%, #40558c 92%); }
+.j input[type=range].j-hour::-moz-range-track { background: linear-gradient(90deg, #40558c 0 19%, #8b6a7c 24%, #f0b27c 28%, #a9cbd8 37%, #8fc0d8 52%, #b9cfcf 66%, #f3bd6d 77%, #d9705c 81%, #5d5480 86%, #40558c 92%); }
+.j input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: #fffaf0; box-shadow: 0 1px 5px rgba(0, 0, 0, .45); }
+.j input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fffaf0; box-shadow: 0 1px 5px rgba(0, 0, 0, .45); }
+.j.touch input[type=range] { height: 38px; } .j.touch input[type=range]::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -11px; }
+/* while one pulls the sun along, the city is to be seen */
+.j-pause:has(.j-hour:active)::before { opacity: 0; } .j-pause:has(.j-hour:active) :is(.j-do, .j-pairs, .j-row:not(:has(.j-hour))) { opacity: 0; } .j-do, .j-pairs, .j-row { transition: opacity .25s; } .j-pause:has(.j-hour:active) .j-row { text-shadow: 0 1px 8px rgba(13, 26, 29, .8), 0 0 2px rgba(13, 26, 29, .7); }
+.j-pairs { margin-top: 30px; } .j-pairs p { display: grid; grid-template-columns: 128px 1fr; align-items: baseline; margin: 0; padding: 3.5px 0; font-size: 15px; line-height: 1.4; } .j-pairs kbd { margin-right: 4px; font-size: 12px; padding: 4px 6px 3px; }
+.j-thanks { opacity: 0; visibility: hidden; transform: translateX(24px); } .j-thanks .j-go { margin-top: 26px; }
+.j-pause.thanks .j-thanks { opacity: 1; visibility: visible; transform: none; }
+.j-pause.thanks .j-main, .j-pause.set .j-main { opacity: 0; visibility: hidden; transform: translateX(-24px); }
+/* wide screens have room for the keys beside the menu */
+@media (min-width: 900px) and (min-height: 600px) { .j:not(.touch) .j-only { display: none; } }
+.j.touch .j-main .j-pairs, .j.touch .j-pause kbd { display: none; } @media (max-width: 899px), (max-height: 599px) { .j-main .j-pairs { display: none; } }
+@media (max-width: 899px) { .j-main { grid-template-columns: minmax(0, 300px) minmax(0, 380px); gap: 0 40px; } }
+.j.touch .j-menu button { padding: 10px 0 9px; } .j.touch .j-less button { padding: 10px 0; }
 .j-list { overflow: auto; margin-top: 18px; flex: 1; min-height: 0; padding-right: 14px; scrollbar-width: thin; scrollbar-color: rgba(255, 250, 240, .4) transparent; }
 .j-list h3 { margin: 20px 0 4px; font-size: 19px; font-weight: 750; text-transform: capitalize; }
 .j-list p { margin: 7px 0 0; font-size: 15px; line-height: 1.42; overflow-wrap: anywhere; }
@@ -211,17 +207,23 @@ button.j-pad { background: rgba(23, 41, 44, .55); }
 
 @media (max-width: 760px) {
   .j { --l: max(16px, env(safe-area-inset-left)); --r: max(16px, env(safe-area-inset-right)); --t: max(14px, env(safe-area-inset-top)); --b: max(18px, env(safe-area-inset-bottom)); }
-  .j h2 { font-size: 30px; } .j-pause h2 { font-size: 44px; }
-  .j-pause { background: rgba(15, 29, 32, .74); }
-  .j-panel { left: var(--l); }
+  .j h2 { font-size: 30px; } .j-pause h2 { font-size: 42px; }
+  .j-panel { left: max(6vw, var(--l)); }
   .j-maphead { width: auto; right: 0; padding: var(--t) 150px 0 var(--l); } .j-maphead p, .j-maphead span { display: none; }
-  .j-map::after { background: linear-gradient(rgba(247, 239, 223, .95), rgba(247, 239, 223, .8) 96px, rgba(247, 239, 223, 0) 150px); }
+  .j-map::after { background: linear-gradient(rgba(247, 239, 223, .95), rgba(247, 239, 223, .8) 96px, rgba(247, 239, 223, 0) 150px), linear-gradient(0deg, rgba(247, 239, 223, .94), rgba(247, 239, 223, .82) 72px, rgba(247, 239, 223, 0) 130px); }
   .j-map .j-close { padding: 10px 14px 9px; font-size: 14px; }
   .j-places { left: 0; right: 0; width: auto; top: calc(var(--t) + 102px); bottom: auto; flex-direction: row; overflow: auto; padding: 4px var(--l); gap: 4px; -webkit-mask: none; mask: none; }
   .j-find { top: calc(var(--t) + 50px); left: var(--l); right: var(--r); width: auto; }
   .finding .j-places { top: calc(var(--t) + 102px); left: calc(var(--l) - 4px); right: calc(var(--r) - 4px); width: auto; flex-direction: column; padding: 4px 0; gap: 3px; max-height: 60vh; }
   .j-places button { padding: 8px 13px 7px; font-size: 15px; background: rgba(255, 250, 240, .92); box-shadow: 0 1px 4px rgba(23, 41, 44, .2); white-space: nowrap; }
 }
+@media (max-width: 640px) { .j-main { grid-template-columns: minmax(0, 1fr); gap: 26px 0; } }
+/* on a phone there is no room under the heading: the lower edge is free */
+@media (max-width: 760px), (max-height: 480px) {
+  .j-more { position: fixed; left: var(--l); right: var(--r); bottom: var(--b); text-shadow: 0 0 2px var(--paper), 0 0 5px var(--paper), 0 0 9px var(--paper), 0 0 14px var(--paper); } .j-map.typing .j-more, .j-map:has(.j-card.on) .j-more { display: none; }
+  .j .j-more p { font-size: 16px; font-weight: 550; text-wrap: balance; } .j-more button, .j-more a { padding: 10px 0; margin: -10px 0; }
+}
+@media (max-height: 480px) { .j-map::after { background: linear-gradient(90deg, rgba(247, 239, 223, .93) 0, rgba(247, 239, 223, .82) 200px, rgba(247, 239, 223, 0) 400px), linear-gradient(0deg, rgba(247, 239, 223, .92), rgba(247, 239, 223, .75) 40px, rgba(247, 239, 223, 0) 84px); } .j-more { left: auto; max-width: min(430px, calc(100vw - 360px)); text-align: right; } }
 /* a tall narrow window: the handlebar fills the lower part from side to side, so what is to be read moves up */
 @media (max-aspect-ratio: 1/1) and (max-width: 900px) {
   .j:not(.touch) .j-where { max-width: calc(100vw - 260px); } .j:not(.touch) .j-keys { bottom: auto; top: calc(var(--t) + 118px); }
@@ -251,8 +253,9 @@ button.j-pad { background: rgba(23, 41, 44, .55); }
   .j.touch .j-dial { width: 76px; height: 76px; } .j.touch .j-slip p { font-size: 13.5px; line-height: 1.32; } .j.touch .j-slip .b { padding: 8px 18px 9px 12px; }
   .j-left { height: 58%; } .j-right { height: 190px; } .j-pad.kick { right: calc(env(safe-area-inset-right) + 122px); bottom: calc(env(safe-area-inset-bottom) + 102px); }
   .j-pad.off { right: calc(env(safe-area-inset-right) + 37px); bottom: calc(env(safe-area-inset-bottom) + 126px); } .j-zone { height: 58%; } .j.touch .j-note { bottom: var(--b); max-width: calc(100vw - 420px); }
-  .j-pause h2, .j h2 { font-size: 30px; } .j-panel { width: min(720px, calc(100vw - 2 * var(--l))); display: grid; grid-template-columns: 1fr 1fr; gap: 0 44px; align-content: center; } .j-panel h2, .j-count { grid-column: 1; } .j-count { margin-top: 6px; font-size: 15px; } .j-panel .j-go { margin: 12px 0 0; grid-column: 1; justify-self: start; } .j-row { margin-top: 8px; } .j-panel .j-row:nth-of-type(1) { grid-column: 2; grid-row: 1 / 3; } .j-panel .j-row:nth-of-type(2) { grid-column: 2; grid-row: 3; } .j-panel .j-row:nth-of-type(3) { grid-column: 2; grid-row: 4; } .j-links { grid-column: 1; grid-row: 4; margin-top: 10px; gap: 0 18px; align-self: start; } .j-row input, .j-seg { margin-top: 2px; }
-  .j-thanks, .j-help { display: flex; } .j-help { width: min(760px, calc(100vw - 2 * var(--l))); } .j-help .j-list { display: flex; flex-wrap: wrap; gap: 0 40px; } .j-help .j-list h3 { margin-top: 8px; } .j-pause { background: rgba(15, 29, 32, .8); }
+  .j-pause h2, .j h2 { font-size: 30px; } .j-panel { padding-top: var(--t); left: max(var(--l), calc(50vw - 390px)); } .j-main { left: 0; } .j-count { margin-top: 5px; font-size: 14.5px; } .j-on { margin-top: 14px; } .j .j-on .j-go { padding: 11px 22px 10px; font-size: 17px; }
+  /* a phone on its side: the menu in two columns of words */ .j-main { width: min(780px, calc(100vw - 2 * var(--l))); grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 0 48px; } .j-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin-top: 12px; } .j .j-menu button { font-size: 16px; } .j-less { margin-top: 8px; } .j-row + .j-row { margin-top: 8px; }
+  .j-thanks .j-go { margin-top: 16px; }
   .j-maphead { width: 250px; padding-right: 0; } .j-maphead p, .j-maphead span { display: none; } .j-find { top: calc(var(--t) + 38px); height: 42px; } .j-places { top: calc(var(--t) + 86px); }
   /* a phone on its side: with the keyboard up only a strip is left, so the answers stand in two columns */
   .j-map.typing .j-maphead { display: none; } .j-map.typing .j-find { top: var(--t); width: min(520px, calc(100vw - var(--l) - var(--r) - 190px)); } .j-map.typing .j-places { top: calc(var(--t) + 46px); }

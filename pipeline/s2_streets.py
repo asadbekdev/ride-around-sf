@@ -6,6 +6,7 @@ from shapely.geometry import LineString, Polygon, box, Point
 from shapely.ops import polygonize, substring, unary_union
 from common import *
 from s1_read import osm, dem, H_at
+import s2_kerbs
 BOX = box(I0*T, J0*T, I1*T, J1*T)
 CLS = ['motorway','trunk','primary','secondary','tertiary','residential','unclassified','living_street','busway','service','cycleway','path','pedestrian','motorway_link']
 DRIVE = {'trunk':1,'primary':2,'secondary':3,'tertiary':4,'residential':5,'unclassified':6,'living_street':7,'busway':8,'motorway':0,'motorway_link':13,'trunk_link':13,'primary_link':3,'secondary_link':4,'tertiary_link':5,'residential_link':5,'closed':12,'alley':9}      # the last two: x_today.py
@@ -97,7 +98,7 @@ def make_graph():
     hs = solid(areas); dh = first(STRtree(hs), hs); dh[dh < 1] = np.inf       # nearer than that: the street runs through the house
     for (i, s), a, b, c in zip(who, dp, dl, dh): acc[i, s].append((a, b, c))
     deg = collections.Counter(n for e in E for n in (e['a'], e['b']))
-    xs, ys = [6, 9, 12, 15, 18, 21, 25, 30, 38, 60], [.9, 1.4, 2.1, 3.0, 3.9, 4.5, 4.9, 5.2, 6.5, 6.5]
+    xs, ys = [6, 9, 12, 15, 18, 21, 25, 30, 38, 60], [.9, 1.4, 2.1, 3.0, 3.9, 4.5, 4.9, 5.2, 6.5, 6.5]; lotline = np.full((len(E), 2), np.nan); pave = np.zeros(len(E)); cap = np.zeros(len(E))
     for i, e in enumerate(E):
         if e['half']: fit(e, E, old, deg); continue
         lane = (e['lanes'] * 3.3 + (0 if e['c'] in (0, 1, 13) else (4.4 if not e['ow'] else 2.4)) + (1.8 if e['bike'] else 0)) / 2; half = []; row = []
@@ -106,19 +107,21 @@ def make_graph():
         tot = sum(r if np.isfinite(r) and r < 31 else lane + 3.5 for r in row); sw = np.interp(tot, xs, ys); w = []
         for s in (0, 1):
             if e['bridge'] or e['c'] in (0, 13): x = lane + .6
-            elif half[s] < row[s] and half[s] < 31: x = min(lane, half[s] - .8)              # a parallel carriageway: leave a median
-            elif np.isfinite(row[s]) and row[s] < 31: x = min(row[s] - sw, lane * 1.9 + 2)
+            elif half[s] < row[s] and half[s] < 31: x = min(lane, half[s] - .8)             # a parallel carriageway: leave a median
+            elif np.isfinite(row[s]) and row[s] < 31: x = min(row[s] - sw, lane * 1.9 + 2); lotline[i, s] = row[s]
             else: x = lane
             wall = np.percentile(np.minimum(np.array(acc[i, s])[:, 2], 99), 12, method='lower') - .5 if not e['bridge'] and not e['under'] else 99
             w.append(float(np.clip(min(x, max(wall, 1.6)), 1.6 if wall < x else 2.0, 17)))
         chord = np.hypot(*(e['p'][-1] - e['p'][0]))
         if e['name'] == 'Lombard Street' and e['len'] > chord * 1.03 and e['ow'] and e['c'] == 5 or 1.12 * chord < e['len'] < 300 and e['c'] == 5 and chord > 20 and e['ow']: w = [min(w[0], 2.4), min(w[1], 2.4)]
-        e['wl'], e['wr'], e['sw'] = w[0], w[1], float(sw)
+        if max(w) <= 2.4: lotline[i] = np.nan      # Lombard Street and its like
+        e['wl'], e['wr'], e['sw'] = w[0], w[1], float(sw); pave[i] = sw; cap[i] = lane * 1.9 + 2
     # rails in the street: 1 light rail / streetcar, 2 cable car
     rail = [(LineString(p), 2 if (t.get('cable_car') or 'cable' in (t.get('name', '') + t.get('operator', '') + t.get('note', '')).lower() or t.get('gauge') == '1067') else 1) for _, _, p, t in ways if t.get('railway') in ('tram', 'light_rail') and t.get('tunnel', 'no') == 'no']
     rt = STRtree([r for r, _ in rail]); mids = shapely.points([LineString(e['p']).interpolate(.5, normalized=True).coords[0] for e in E])
     for e in E: e['rail'] = 0
     for i, j in zip(*rt.query(mids, 'dwithin', 5)): E[i]['rail'] = max(E[i]['rail'], rail[j][1])
+    with open(os.path.join(STAGE, 'drift.pkl'), 'wb') as f: pickle.dump(s2_kerbs.settle(E, hs, [p for _, p, _ in parcels], lotline, pave, cap, [r for r, _ in rail]), f)      # s3_ground.py moves the yards by it
     for e in E:
         if e['slow']: e['c'] = 6      # Slow Streets: residents only. Fewer and slower cars (features/cars), the wires stay
     P = np.zeros((len(N), 2)); 
@@ -140,9 +143,11 @@ def make_road():
     lost = [g for g in getattr(full.difference(raw), 'geoms', []) if g.area > 14]; med = [m for g in lost for m in getattr(g.buffer(-.55).buffer(.5, quad_segs=3), 'geoms', [g.buffer(-.55).buffer(.5, quad_segs=3)]) if m.area > 10]
     full = full.difference(unary_union(med)).simplify(.04)
     # no house may stand in the street: the kerb goes round its corner, as long as a way through is left
-    hs = solid(osm()[2]); a, b = STRtree(hs).query(list(getattr(full, 'geoms', [full])), 'intersects'); hit = [hs[k] for k in np.unique(b)]; hit = [g for g in hit if g.intersection(shapely.clip_by_rect(full, *g.bounds)).area > .1]
+    hs = solid(osm()[2]); near = STRtree([LineString(e['p']) for e in E])
+    ring = [np.asarray(r.coords) for p in getattr(full, 'geoms', [full]) for r in (p.exterior, *p.interiors)]; ring = shapely.linestrings(np.concatenate([np.stack([c[:-1], c[1:]], 1) for c in ring])); hit = [hs[k] for k in np.unique(STRtree(hs).query(ring, 'dwithin', s2_kerbs.LEAST)[1])]; i, j = near.query_nearest(hit, all_matches=False); l = near.geometries[j]; to = shapely.shortest_line(l, np.array(hit, object)[i]); p, q = shapely.get_point(to, 0), shapely.get_point(to, -1); t = shapely.line_locate_point(l, p); d = shapely.get_coordinates(shapely.line_interpolate_point(l, t + .3)) - shapely.get_coordinates(shapely.line_interpolate_point(l, np.maximum(t - .3, 0))); o = shapely.get_coordinates(q) - shapely.get_coordinates(p)
+    off = np.full(len(hit), .7); off[i] = [E[k]['cut'][int(r)] for k, r in zip(j, d[:, 0] * o[:, 1] - d[:, 1] * o[:, 0] > 0)]      # on its side of the nearest street
     keep = unary_union([LineString(e['p']).buffer(max(e['wl'], e['wr']) if e['under'] else min(e['wl'], e['wr'], 1.9), quad_segs=3) for e in E if not (e['bridge'] or e['tunnel'] or e['c'] == 0 and e['layer'] > 0)])
-    full = full.difference(unary_union([g.buffer(.7, join_style='mitre') for g in hit]).difference(keep)).buffer(-.5, quad_segs=3).buffer(.5, quad_segs=3).simplify(.04); full = unary_union([g for g in getattr(full, 'geoms', [full]) if g.area > 25]); print('houses at the kerb', len(hit))
+    full = full.difference(unary_union([g.buffer(d, join_style='mitre') for g, d in zip(hit, off)]).difference(keep)).buffer(-.5, quad_segs=3).buffer(.5, quad_segs=3).simplify(.04); full = unary_union([g for g in getattr(full, 'geoms', [full]) if g.area > 25]); print('houses at the kerb', len(hit))
     # where the map lets a street end a step before its bridge, the last bit of road reaches over the water
     land = stage('land', make_land); shapely.prepare(land); lip = [LineString(e['p']).buffer(max(e['wl'], e['wr'])) for e in E if not e['bridge'] and not e['tunnel'] and not land.contains(l := LineString(e['p'])) and l.difference(land).length < 4 and l.difference(land).within(BOX.buffer(-9))]
     full = full.intersection(unary_union([land, *lip])); print('road km2', full.area / 1e6, 'medians', len(med)); return full

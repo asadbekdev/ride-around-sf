@@ -2,6 +2,7 @@
  *  - shaders are made in the background; a thing is left out of the picture until its shader is there,
  *  - everything that comes into the scene is given to the card within a few frames, long before it comes into view: its shaders (also the shadow's) and its data,
  *  - while somebody is looking, writing new shaders gets a few milliseconds a frame, their pictures and all other data go over a few megabytes at a time, and nothing shows before all of it is there; core/world.ts asks `holds` and leaves the old thing standing until then,
+ *  - no picture is held up for long, because a tap waits until it is done: one shader is written in several pieces (`write`), those that the card has finished are taken over one by one (WebGL 2, `done`), and behind the title only what is on its way is drawn (`titled`),
  *  - WebGL 2: a large mesh goes over in pieces, for it can only be sent from the page and the page stands still meanwhile (the houses of one tile are up to 16 MB),
  *  - on phones a feature can have shaders made for things that turn up only later in the ride (`early`),
  *  - things that never change are not asked every frame whether they have,
@@ -14,14 +15,17 @@ const NONE = { start: 0, count: -1, materialIndex: 0 };
 /** A kind on its way: one thing of it, which passes know it, which of them (1 picture, 2 shadow) lacked something this time, the pictures it needs. */ interface Young { o: Object3D; kind: string; main: boolean; sun: boolean; age: number; miss: number; need: Texture[] }
 export class Warm {
   /** Shaders on their way. */ pending = 0; made = 0; private under = new Set<number>(); /** True while a frame is being drawn. */ private drawing = false; private known = new WeakSet<Object3D>(); private kinds = new Set<string>(); /** What does not show yet, by kind; the kind of a thing; those it is the turn of; the passes of this frame; the milliseconds spent on them. */ private young = new Map<string, Young>(); private kindOf = new WeakMap<Object3D, string>(); private cur = new Map<Object3D, Young>(); private ran = { main: false, sun: false }; private spent = 0; /** Frames in a row that had no time for them. */ private lazy = 0; private ups: { t: any; k: number }[] = []; private asked = new WeakSet<Texture>();
-  /** Things whose shader is new; things that only need to be sent over. */ private fresh: Young[] = []; private rest: Object3D[] = []; private due = new Set<Object3D>(); private now: Object3D[] = []; private pipe: any = null; private clip: any = null; private cam: any = null; private tick = 0; private r: any; private bits: Bit[] = []; /** The thing being sent now; things whose lists are not all over yet. */ private sent: Object3D | null = null; private slow: Object3D[] = []; private box: Group | null = null;
+  /** Things whose shader is new; things that only need to be sent over. */ private fresh: Young[] = []; private rest: Object3D[] = []; private due = new Set<Object3D>(); private now: Object3D[] = []; private pipe: any = null; private clip: any = null; private cam: any = null; private tick = 0; private r: any; private bits: Bit[] = []; /** WebGL 2: shaders the card is through with; asking for the names in them makes the page wait for the card, so a few a frame. n: the numbers in `under`. */ private ripe: { o: any; p: any; n: number[] }[] = []; private finish: ((o: any, p: any) => void) | null = null; /** The shader being written now, piece by piece. */ private job: { o: any; key: any; b: any; g: Generator<void>; tick: number } | null = null; /** The thing being sent now; things whose lists are not all over yet. */ private sent: Object3D | null = null; private slow: Object3D[] = []; private box: Group | null = null;
   constructor(private ctx: Ctx) {
+    // a picture marked as new before it is here (its `image` still null) would end three.js's drawing of the whole frame, and light/index.ts would draw plainly from then on: it stays an empty one until it comes
+    const T = (ctx.renderer as any)._textures, up = T.updateTexture; T.updateTexture = function (t: any, o?: any) { if (t.image === null && t.version && !t.isRenderTargetTexture && !t.isStorageTexture && !t.isExternalTexture) t.version = 0; return up.call(this, t, o); };
     const r = this.r = ctx.renderer as any, P = r._pipelines, N = r._nodes, O = r._objects, scene = ctx.scene as any; if (!P?._getRenderPipeline || !N?.getForRender || !O?.createRenderObject) { console.warn('warm: another three.js than expected; shaders are made when they are needed'); return; }
     // shaders in the background. Behind the title for everything, afterwards for what stands in the scene: a missing last pass would leave the screen black
     const make = P._getRenderPipeline; P._getRenderPipeline = (o: any, v: any, f: any, key: string, promises: any) => {
-      let list: Promise<void>[] | null = null; if (promises === null && this.drawing && P.get(o).pipeline === undefined && (o.scene === scene || (ctx as any).curtain)) promises = list = []; const p = make.call(P, o, v, f, key, promises); this.made++;
-      if (list) for (const q of list) { const n = this.made; this.pending++; this.under.add(n); q.finally(() => { this.pending--; this.under.delete(n); }); } if (o.scene === scene) { p.usedTimes++; v.usedTimes++; f.usedTimes++; } return p; };
+      let list: Promise<void>[] | null = null; if (promises === null && this.drawing && P.get(o).pipeline === undefined && (o.scene === scene || (ctx as any).curtain || this.titled)) promises = list = []; const p = make.call(P, o, v, f, key, promises); this.made++;
+      if (list) for (const q of list) { const n = this.made; this.pending++; this.under.add(n); q.finally(() => { const w = this.ripe.find(w => w.p === p); if (w) w.n.push(n); else { this.pending--; this.under.delete(n); } }); } if (o.scene === scene) { p.usedTimes++; v.usedTimes++; f.usedTimes++; } return p; };
     const look = N.getForRender; N.getForRender = (o: any) => { const s = look.call(N, o); if (o.isRenderObject && o.scene === scene && !s.kept) { s.kept = true; s.usedTimes++; } return s; };
+    const G = r.backend, whole = G?._completeCompile; if (whole && !G.isWebGPUBackend) { let now = false; const link = G.createRenderPipeline; this.finish = (o, p) => whole.call(G, o, p); G.createRenderPipeline = (o: any, l: any) => { now = l === null; try { link.call(G, o, l); } finally { now = false; } }; G._completeCompile = (o: any, p: any) => { if (now || (ctx as any).curtain) whole.call(G, o, p); else this.ripe.push({ o, p, n: [] }); }; }
     // things marked `static` (all of a tile, bridges, landmarks) are looked through for changes every sixteenth time only; in between they get what all share (core/uniform.ts) and are drawn: that halves the work of a draw
     const turn = N.needsRefresh, ALL = 2, SHARED = 1; N.needsRefresh = (o: any) => { if (o.object.static !== true) return turn.call(N, o); if (o.rounds > 0 && o.era === r.era) { o.rounds--; return SHARED; } o.era = r.era; /* core/slim.ts has put a smaller picture in place of one: look again */ const v = turn.call(N, o); o.rounds = v === ALL ? 15 + o.id % 5 : 0; return v; };
     // a few numbers changed here and there in a small buffer: one call for the whole buffer is cheaper than one for each
@@ -31,20 +35,28 @@ export class Warm {
     // the things whose turn it is: first the shader is written, then the pictures go over, then the rest, then the card translates it
     const draw = r._renderObjectDirect; r._renderObjectDirect = (object: any, material: any, sc: any, camera: any, lights: any, group: any, clip: any, pass: any) => {
       const c = sc === scene && !this.open ? this.cur.get(object) : undefined; if (!c) { this.sent = !this.open && this.due.has(object) ? object : null; draw.call(r, object, material, sc, camera, lights, group, clip, pass); this.sent = null; return; }
-      const bit = camera === ctx.camera ? 1 : 2, o = O.get(object, material, sc, camera, lights, r._currentRenderContext, clip, pass), t = performance.now(); if (!o.begun && this.spent > (this.hurry ? 10 : 3) || o.written && this.ups.some(u => c.need.includes(u.t))) { c.miss |= bit; return; }
-      if (!o.written) { o.written = true; for (const g of o.getNodeBuilderState().bindings) for (const b of g.bindings) if (b.isSampledTexture) this.ask(b.textureNode?.value ?? b.texture, c); c.miss |= bit; } else { this.sent = object; draw.call(r, object, material, sc, camera, lights, group, clip, pass); this.sent = null; if (!P.isReady(o) || this.short(object)) c.miss |= bit; if (o.begun) return; o.begun = true; }
+      const bit = camera === ctx.camera ? 1 : 2, o = O.get(object, material, sc, camera, lights, r._currentRenderContext, clip, pass), t = performance.now(); if (!o.begun && this.spent > this.limit || o.written && this.ups.some(u => c.need.includes(u.t))) { c.miss |= bit; return; }
+      if (!o.written) { if (!this.write(N, o, t)) { c.miss |= bit; this.spent += performance.now() - t; return; } o.written = true; for (const g of o.getNodeBuilderState().bindings) for (const b of g.bindings) if (b.isSampledTexture) this.ask(b.textureNode?.value ?? b.texture, c); c.miss |= bit; } else { this.sent = object; draw.call(r, object, material, sc, camera, lights, group, clip, pass); this.sent = null; if (!P.isReady(o) || this.short(object)) c.miss |= bit; if (o.begun) return; o.begun = true; }
       this.spent += performance.now() - t; };
     const note = O.createRenderObject; O.createRenderObject = (...q: any[]) => { const o = note.apply(O, q); if (o.scene !== scene) return o; const g = o.geometry, gone = () => { if (o.geometry === g) o.dispose(); }, end = o.onDispose; g.addEventListener('dispose', gone); o.onDispose = () => { g.removeEventListener('dispose', gone); o.onDispose = () => {}; end(); }; return o; };
   }
+  /** Writes a shader (NodeBuilder.build of three.js) in pieces, as many as fit into this frame: whole, a big one takes a phone half a second. One after the other, always within the drawing of the thing itself, so that all else is as it was. True: it is written, or three.js should do it in one go. */
+  private write(N: any, o: any, t: number) {
+    const key = N.getForRenderCacheKey(o), had = N.get(o).nodeBuilderState || N.nodeBuilderCache.has(key); if (had) return true; let j = this.job; if (j && (j.o !== o || j.key !== key)) { if (j.o !== o && this.tick - j.tick < 4) return false; j = null; }
+    try { if (!j) { const b = N._createNodeBuilder(o, o.material); j = this.job = { o, key, b, g: pieces(b), tick: 0 }; } j.tick = this.tick; do if (j.g.next().done) { this.job = null; const s = N._createNodeBuilderState(j.b); if (!j.b.objectSpecific) N.nodeBuilderCache.set(key, s); s.usedTimes++; N.get(o).nodeBuilderState = s; return true; } while (this.spent + performance.now() - t < this.limit); return false; } catch { this.job = null; return true; }
+  }
+  /** ms a frame for shaders. Behind the title as much as the rest of the frame takes: on a slow phone nothing would ever get done otherwise. */
+  private get limit() { return this.titled ? Math.min(45, Math.max(14, this.used)) : this.hurry ? 10 : 3; } private used = 0;
   /** Is every shader there that has been asked for? */
-  get idle() { return this.pending === 0 && !this.fresh.length && !this.now.length && !this.cur.size && !this.ups.length && !this.bits.length; }
+  get idle() { return this.pending === 0 && !this.ripe.length && !this.fresh.length && !this.now.length && !this.cur.size && !this.ups.length && !this.bits.length; }
   /** To be asked from now on, once a frame: is everything on the card that is in the scene at this moment? What comes in later does not count. */
   since() {
-    this.scan(); const all = new Set<Object3D>([...this.fresh.map(y => y.o), ...this.rest, ...this.now]); let last = 0, wait = 2;
-    return () => { if (all.size) { for (const o of [...this.fresh.map(y => y.o), ...this.rest, ...this.now]) if (all.has(o)) return false; all.clear(); } if (wait) { wait--; last = this.made; return false; } for (const n of this.under) if (n <= last) return false; return true; };
+    this.scan(); const on = () => [...this.fresh.map(y => y.o), ...[...this.cur.values()].map(y => y.o), ...this.rest, ...this.now, ...this.slow], all = new Set<Object3D>(on()); let last = 0, wait = 2;
+    return () => { if (all.size) { for (const o of on()) if (all.has(o)) return false; all.clear(); } if (wait) { wait--; last = this.made; return false; } for (const n of this.under) if (n <= last) return false; return true; };
   }
   /** Nobody can see how the picture comes together: everything at once. */ private get open() { return !!(this.ctx as any).curtain; }
-  /** The flight waits for the street below (main.ts). */ private get hurry() { return !!(this.ctx as any).hurry; }
+  /** The title still stands before the picture (main.ts): somebody looks, but not at this. */ private get titled() { return !!(this.ctx as any).titled; }
+  /** The flight waits for the street below (main.ts), or for the first look at the city. */ private get hurry() { return this.titled || !!(this.ctx as any).hurry; }
   /** Set once everything is loaded: new things are rare from then on, tiles tell of theirs. */ settled = false;
   /** Things still to be sent. */ get left() { return this.fresh.length + this.rest.length; }
   /** Is something of this not on the card yet? */
@@ -56,7 +68,7 @@ export class Warm {
   private kind(o: any) { let k = `${o.receiveShadow}${o.castShadow}${!!o.isInstancedMesh}${!!o.isSkinnedMesh}`; for (const m of Array.isArray(o.material) ? o.material : [o.material]) k += m.uuid; for (const n in o.geometry.attributes) k += n; return k; }
   /** Before the frame is drawn: what goes along this time. n: things with new shaders, bytes: of the others; used: milliseconds this frame has taken already. */
   begin(n: number, bytes: number, used = 0) {
-    this.drawing = true; const d = this.r.drawingPipeline; if (d && d !== this.pipe) this.hook(d); if (this.tick++ % (this.settled ? 90 : 8) === 0) this.scan(); this.now.length = 0;
+    this.drawing = true; this.used = used; this.reap(); const d = this.r.drawingPipeline; if (d && d !== this.pipe) this.hook(d); if (this.tick++ % (this.settled ? 90 : 8) === 0) this.scan(); this.now.length = 0;
     this.spent = used > 4 && !this.hurry && this.lazy++ < 2 ? used : this.lazy = 0; this.ran.main = this.ran.sun = false; this.send(this.open ? 1e9 : PICTURES() * (this.hurry ? 3 : 1)); if (this.bits.length || this.slow.length) bytes = this.pour(this.open ? 1e9 : bytes); const scene = this.ctx.scene, cur = this.cur;
     if (this.open) { if (cur.size) { this.fresh.unshift(...cur.values()); cur.clear(); } while (n > 0 && this.fresh.length) { const y = this.fresh.shift()!; this.young.delete(y.kind); if (attached(y.o, scene)) { this.now.push(y.o); n--; } } }
     else { while (cur.size < (this.hurry ? 24 : 6) && this.fresh.length) { const y = this.fresh.shift()!; cur.set(y.o, y); }
@@ -67,6 +79,8 @@ export class Warm {
     this.drawing = false; for (const o of this.now) if (this.short(o)) this.slow.push(o); else this.due.delete(o); this.now.length = 0;
     for (const y of this.cur.values()) { if (this.ran.main && !(y.miss & 1)) y.main = true; if (this.ran.sun && !(y.miss & 2) || ++y.age > 60 && !this.ran.sun) y.sun = true; if (y.main && y.sun || y.age > 600) { this.young.delete(y.kind); this.due.delete(y.o); this.cur.delete(y.o); } } // (sixty frames without a shadow: there are none at the moment)
   }
+  /** Takes over what the card has finished, for a few ms. */
+  private reap() { if (!this.ripe.length || !this.finish) return; const t = performance.now(), most = this.titled ? 12 : this.hurry ? 6 : 2; do { const w = this.ripe.shift()!; try { this.finish(w.o, w.p); } catch (e) { console.warn('warm:', e); } for (const n of w.n) { this.pending--; this.under.delete(n); } } while (this.ripe.length && performance.now() - t < most); }
   /** Is part of its lists still missing on the card? */
   private short(o: any) { if (!this.bits.length) return false; const b = this.r.backend, g = o.geometry; for (const a of [g.index, ...Object.values(g.attributes)] as any[]) if (a) { const k = a.isInterleavedBufferAttribute ? a.data : a; /* only `has` may ask: `get` would leave an empty note, and three.js would then take the list for sent */ if (b.has(k) && this.bits.some(q => q.buffer === b.get(k).bufferGPU)) return true; } return false; }
   /** Sends the next pieces; returns how many bytes may still go. */
@@ -92,10 +106,15 @@ export class Warm {
     // none of its triangles are drawn, but the card gets everything else
     d.finishRenderList = (l: any) => { if (l.scene === this.ctx.scene && l.camera === this.cam) {
       const main = this.cam === this.ctx.camera, push = (o: any) => { if (!o.layers.test(this.cam.layers) || main && o.material.userData?.shadowOnly) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) d.pushRenderItem(l, o, o.geometry, m, 0, 0, NONE, this.clip); };
-      if (!this.open && (!this.settled || this.young.size || this.due.size)) for (const a of [l.opaque, l.transparent, l.transparentDoublePass] as any[][]) { let k = 0; for (const e of a) { const o = e.object; if (!this.known.has(o)) this.meet(o); if (!this.hidden(o)) a[k++] = e; } a.length = k; }
+      if (!this.open && (!this.settled || this.young.size || this.due.size)) for (const a of [l.opaque, l.transparent, l.transparentDoublePass] as any[][]) { let k = 0; for (const e of a) { const o = e.object; if (!this.known.has(o)) this.meet(o); if (!this.hidden(o)) a[k++] = e; } a.length = this.titled && !(this.ctx as any).flyable ? 0 : k; }
       for (const o of this.now) push(o); this.ran[main ? 'main' : 'sun'] = true; if (!this.open) for (const y of this.cur.values()) if (main ? !y.main : !y.sun) push(y.o);
     } finish.call(d, l); };
   }
+}
+/** NodeBuilder.build() of three.js 0.188, with a stop after each piece. */
+function* pieces(b: any): Generator<void> {
+  b.prebuild(); yield; for (const stage of ['setup', 'analyze', 'generate']) { b.setBuildStage(stage); if (b.context.position?.isNode) { b.flowNodeFromShaderStage('vertex', b.context.position); yield; } for (const kind of ['fragment', 'vertex', 'compute']) { b.setShaderStage(kind); for (const n of b.flowNodes[kind]) { b.setBuildStage(stage); b.setShaderStage(kind); if (stage === 'generate') b.flowNode(n); else n.build(b); yield; } } }
+  b.setBuildStage(null); b.setShaderStage(null); b.buildCode(); yield; b.buildUpdateNodes();
 }
 function attached(o: Object3D | null, root: Object3D) { while (o && o !== root) o = o.parent; return !!o; }
 function size(o: Mesh) { let n = o.geometry.index?.array.byteLength ?? 0; for (const a of Object.values(o.geometry.attributes) as any[]) n += (a.data ?? a).array.byteLength; return n; }

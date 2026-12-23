@@ -6,20 +6,22 @@ export class Knob { private v = NaN; constructor(private p: AudioParam, private 
 export class Ear { x = 0; y = 0; z = 0; fx = 0; fz = -1; vx = 0; vz = 0; }
 export const clamp = (v: number, a = 0, b = 1) => v < a ? a : v > b ? b : v, ramp = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const dice = { f: Math.random }; export const rnd = () => dice.f(), seedDice = (f: () => number) => { const o = dice.f; dice.f = f; return () => { dice.f = o; }; };
-const VOICES = 24, ROOMS = ['canyon', 'row', 'open', 'under'] as const;
+const /** Loudness of the rider's own bus. */ OWN = 1.4, VOICES = 24, ROOMS = ['canyon', 'row', 'open', 'under'] as const;
 /** A room has to run at the rate of the loudspeaker, 44.1 kHz on many headphones, or the browser refuses it and there is no sound at all. */
 const fit = (b: AudioBuffer, rate: number) => { if (b.sampleRate === rate) return b; const k = b.sampleRate / rate, o = new AudioBuffer({ length: Math.max(1, Math.floor(b.length / k)), numberOfChannels: b.numberOfChannels, sampleRate: rate }); for (let c = 0; c < b.numberOfChannels; c++) { const x = b.getChannelData(c), y = o.getChannelData(c); for (let i = 0; i < y.length; i++) { const p = i * k, q = p | 0, f = p - q; y[i] = (x[q] * (1 - f) + (x[q + 1] ?? 0) * f) * k; } } return o; };
 export class Mix {
-  dry: GainNode; wet: GainNode; own: GainNode; out: GainNode; private rooms: Knob[] = []; private vol: GainNode; private ownSend: Knob; /** The body of a car around the ear: takes the brightness out of everything outside. */ private shell: BiquadFilterNode; private shut: Knob; private low: Knob; strips = 0;
+  dry: GainNode; wet: GainNode; own: GainNode; out: GainNode; /** The wind at the rider's ears. */ gust: GainNode; private town: GainNode; private rooms: Knob[] = []; private vol: GainNode; private ownSend: Knob; /** The body of a car around the ear: takes the brightness out of everything outside. */ private shell: BiquadFilterNode; private shut: Knob; private low: Knob; strips = 0;
   constructor(public ac: BaseAudioContext, public lib: Lib, private hrtf: number) {
-    const g = (v: number) => { const n = ac.createGain(); n.gain.value = v; return n; }; this.dry = g(1); this.wet = g(1); this.own = g(1.4); this.out = g(1); this.vol = g(0);
+    const g = (v: number) => { const n = ac.createGain(); n.gain.value = v; return n; }; this.dry = g(1); this.wet = g(1); this.own = g(OWN); this.out = g(1); this.vol = g(0); this.gust = g(1); this.town = g(1); this.gust.connect(this.out); this.town.connect(this.out);
     const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 28; const lim = ac.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .16;
     const soft = ac.createWaveShaper(), c = new Float32Array(2049); for (let i = 0; i < c.length; i++) { const v = i / 1024 - 1, a = Math.abs(v); c[i] = a < .75 ? v : Math.sign(v) * (.75 + .2 * Math.tanh((a - .75) / .2)); } soft.curve = c;
-    this.shell = this.filter('highshelf', 700, .7, 0); this.shut = new Knob(this.shell.gain, .09); const less = g(1); this.low = new Knob(less.gain, .09); this.shell.connect(less).connect(this.out); this.dry.connect(this.shell); this.own.connect(this.out); const send = g(0); this.own.connect(send).connect(this.wet); this.ownSend = new Knob(send.gain, .3); this.out.connect(hp).connect(this.vol).connect(lim).connect(soft).connect(ac.destination);
+    this.shell = this.filter('highshelf', 700, .7, 0); this.shut = new Knob(this.shell.gain, .09); const less = g(1); this.low = new Knob(less.gain, .09); this.shell.connect(less).connect(this.town); this.dry.connect(this.shell); this.own.connect(this.out); const send = g(0); this.own.connect(send).connect(this.wet); this.ownSend = new Knob(send.gain, .3); this.out.connect(hp).connect(this.vol).connect(lim).connect(soft).connect(ac.destination);
     for (const r of ROOMS) { const v = g(0), b = lib[r]; if (b) { const conv = ac.createConvolver(); conv.normalize = false; conv.buffer = fit(b, ac.sampleRate); this.wet.connect(v).connect(conv).connect(this.shell); } this.rooms.push(new Knob(v.gain, .35)); }
   }
   /** Master, 0..1, bent so that the middle of the slider sounds like the middle. */
   volume(v: number, t = this.ac.currentTime, tau = .06) { this.vol.gain.setTargetAtTime(v * v * 1.22, t, tau); }
+  /** The city, and what the rider makes himself (scooter, steps, wind), 0..1 each. */
+  share(city: number, rider: number, t = this.ac.currentTime) { this.town.gain.setTargetAtTime(city * city, t, .06); this.own.gain.setTargetAtTime(OWN * rider * rider, t, .06); this.gust.gain.setTargetAtTime(rider * rider, t, .06); }
   /** How much of each room the surroundings give back; `mine` is how much of the rider's own noise comes back too. */
   room(canyon: number, street: number, open: number, under: number, mine: number, t: number) { const k = this.rooms; k[0].to(canyon, t); k[1].to(street, t); k[2].to(open, t); k[3].to(under, t); this.ownSend.to(mine, t); }
   /** 0: in the open; 1: in a car with its doors shut. */ cabin(k: number, t: number) { this.shut.to(-19 * k, t); this.low.to(1 - .38 * k, t); }

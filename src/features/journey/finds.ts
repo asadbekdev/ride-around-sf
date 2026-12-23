@@ -1,9 +1,9 @@
 /** The small stories: which are found, which one is near. */
-import { json } from '../../core/net';
+import { json } from '../../core/net'; import { settings } from '../../core/settings';
 export interface Find { t: string; s: string; x: number; z: number; r: number; found?: boolean }
-export interface Keep { finds?: string[]; used?: string[]; quality?: string; volume?: number; hour?: number }
+/** What one has found and which keys one knows. What one has set lies in core/settings.ts. */ export interface Keep { finds?: string[]; used?: string[] }
 export const keep: Keep = (() => { try { return JSON.parse(localStorage.getItem('ridearoundsf') ?? '{}'); } catch { return {}; } })();
-export const save = () => { try { localStorage.setItem('ridearoundsf', JSON.stringify(keep)); } catch { /* private windows */ } };
+export const save = () => { try { localStorage.setItem('ridearoundsf', JSON.stringify({ ...keep, volume: settings.volume, quality: settings.quality || undefined })); } catch { /* private windows */ } };
 export class Finds {
   all: Find[] = []; count = 0; private rest = 0; ready: Promise<void>;
   constructor() { this.ready = json(new URL('journey/finds.json', document.baseURI)).then((l: Find[]) => { const had = new Set(keep.finds ?? []); this.all = l; for (const f of l) if (had.has(f.t)) { f.found = true; this.count++; } }).catch(e => console.error('journey: no finds', e)); }

@@ -1,16 +1,16 @@
-# Wear: broken window glass, stained pavements, litter
-**Data** `pipeline/x_wear.py` (4 s, same input gives same output; run it after `s6`) reads `public/world`, writes `public/wear/wear.bin`: two grids of 16 m (stains, litter: neighbourhood, street, shops) and the 358 places with glass (`GLASS`: tourist spot, radius, how many). Also draws `papers.webp`, the skins of the litter: own work, no words, no makers.
+# Wear: a used road, stained pavements, litter, things at the kerb, broken window glass
+**Data** `pipeline/x_wear.py` (10 s, same input gives same output; run it after `s6`) reads `public/world`, writes `public/wear/wear.bin`: four grids of 16 m (stains, litter, age of the road, things at the kerb: by neighbourhood, street, shops) and the 358 places with glass (`GLASS`). Also draws `papers.webp` (litter) and `things.webp` (plastic, cloth, cardboard, posters): own work, no makers, the only word is FREE.
 **In the game** `src/features/wear/`
-- `work.worker.ts` makes up every stain, piece and crumb of a tile, always the same ones. It has a worker of its own because it needs the finished ground mesh (kerbs, ramps), which only the page has. `skin.ts` cuts each stain out of the real ground triangles, so nothing floats or sinks.
-- `make.ts` draws the pictures (gum and grime, clouds and streaks, crumbs seen from above) and the shapes of the litter in the worker; no download.
-- `index.ts` copies what lies around the eye into five meshes, one draw each, whenever the eye has moved 5 m. `TIERS` = metres per layer and share of the litter, `ROOM` = how much fits.
-- `paint.ts` materials. Stains only multiply what is there (light, shadow, wet stay right). Everything flat is pushed 1.6 per mille towards the eye: no flicker at a flat angle, near or far.
-- `window.ts` breaks one side window of cars that stand right at the glass: takes the pane's own triangles from `cars` (`feature.fleet.bodies[kind].pane`), only reads. Half are holes with a jagged rim, half are taped over. If cars change, the windows simply stay away.
+- `work.worker.ts` makes up everything on a tile, always the same. It has a worker of its own because it needs the finished ground mesh (kerbs, ramps), which only the page has. `skin.ts` cuts each stain out of the real ground triangles, so nothing floats or sinks.
+- `road.ts` goes along the streets of the graph: oil in parking lanes and before stop lines, tyre marks, tar on cracks, patches and trenches, sprayed marks (`roads()`); gutters, carts, things left, bags, posters (`kerbs()`). A street is quiet, old or lately paved by its number (`old`).
+- `around.ts` (page) hands the worker the streets and all that already stands on the pavement, and puts our own things among the round bodies of the tile (`near.round`): riders and walkers go round them.
+- `make.ts` draws the pictures and shapes of litter in the worker, `models.ts` builds the things at the kerb by hand; no download.
+- `index.ts` copies what lies around the eye into six meshes, one draw each, whenever the eye has moved 5 m. `TIERS` = metres per layer and share of the litter, `ROOM` = how much fits.
+- `paint.ts` materials. Stains only multiply what is there (light, shadow, wet stay right); more than 1 makes it lighter (spray, dry leaves). Kinds over 6.5 know their size in metres (packed, see `data.ts`). Everything flat is pushed 1.6 per mille towards the eye: no flicker.
+- `window.ts` breaks one side window of cars that stand right at the glass, with the pane's own triangles from `cars` (`feature.fleet.bodies[kind].pane`). If cars change, the windows simply stay away.
 
-**Glass.** Close by, crumbs of 5 to 9 mm from a picture, plus 240 to 700 real little blocks a heap within 11 m. Further off crumbs are drawn 2, 4, 8 times as big and fewer, so they never blur into a film. Sparks: dots of one pixel, each with a face of its own; the sun, the nearest lamp or the head lamp must hit it just right.
-**For others.** Event `crunch { x, z }` (same object each time) at most twice a second while the rider rolls over glass faster than 0.6 m/s.
-
-**Tuning.** How much: `HOOD`, `STREETS`, `SPOTS`, `GLASS` in the pipeline. How often a piece lies there: `often` in the worker. How dark: last lines of `stains()`.
-**Test.** `scoot.features.find(f => f.name === 'wear').stats`: tiles, worker ms, crunches. `scoot.ctx.scene.getObjectByName('wear').visible = false` to compare.
-
-**Missing.** No steam, no damp marks. Stains lie on pavements, paths and yards, not on the road. Beyond 82 m the pavement is clean (fades from 57 m). Litter casts no shadow, only a dark patch under it. Cars cleared from bus stops leave their glass behind.
+**Things at the kerb** stand upright on any slope, .5 m from the edge, never in a ramp, at a corner, in a street with a bicycle lane, on a narrow pavement, or so near to something else that one could get caught (`free`, `roomy`). None where people live on the pavement (`HOMES` in the pipeline). The bins are out in 3 of 10 blocks with homes.
+**Glass.** Crumbs from a picture, plus 240 to 700 real little blocks a heap within 11 m. Sparks: dots of one pixel, each with a face of its own. Event `crunch { x, z }` (same object each time) at most twice a second while one rolls over it.
+**Tuning.** Where: `HOOD`, `KEPT`, `STREETS`, `SPOTS`, `ROAD`, `GLASS` in the pipeline. How often: `often` in the worker, the chances in `road.ts`. How dark: `stains()`. Wear in the asphalt itself, seen from afar: `aged` in `ground/shader.ts`.
+**Test.** `scoot.features.find(f => f.name === 'wear').stats`; `scoot.ctx.scene.getObjectByName('wear').visible = false` to compare.
+**Missing.** No steam, no damp marks. Stains fade out from 57 to 82 m (`low`: 29 to 42). Litter casts no shadow, only a dark patch under it. The bins are out every day in the same blocks.

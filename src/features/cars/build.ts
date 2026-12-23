@@ -1,5 +1,5 @@
 /** Parked cars of a tile, set down on the slope they stand on. Runs in a worker. */
-import { T, ROAD, type TileData } from '../../core/tile'; import { rnd } from '../../core/shapes'; import { KINDS, ROBO, atKerb, colour, roboKerb } from './kinds'; import { inTheWay } from '../cablecar/clear'; import { inTheWay as onTrack } from '../streetcar/clear';
+import { T, ROAD, type TileData } from '../../core/tile'; import { rnd } from '../../core/shapes'; import { KINDS, ROBO, atKerb, colour, robot, roboKerb } from './kinds'; import { inTheWay } from '../cablecar/clear'; import { inTheWay as onTrack } from '../streetcar/clear';
 /** Numbers per car: x y z (from the tile's corner), turn x y z w, colour + dust (whole part, fraction), front wheels' angle, kind. */
 export const STRIDE = 10; /** The cars of a tile are sorted into SIDE x SIDE squares. */ export const SIDE = 4;
 export interface Parked { n: number; cars: Float32Array; /** Per square: first car, how many; and the middle and radius of the ball around them. */ runs: Uint16Array; balls: Float32Array }
@@ -12,7 +12,7 @@ export function build(t: TileData): Parked | null {
   const kinds = new Uint8Array(all), coats = new Uint8Array(all).fill(255); for (let k = 0; k < all; k++) {
     const id = id0 + k * 131 + a.c_seed[k], x = X(k), z = Z(k), yaw = a.c_yaw[k] / 65536 * Math.PI * 2, s = Math.sin(yaw), c = Math.cos(yaw); let room = 99; for (let q = Math.max(0, k - 40); q < Math.min(all, k + 40); q++) if (q !== k) { const dx = X(q) - x, dz = Z(q) - z; if (Math.abs(dx * c - dz * s) < 2) room = Math.min(room, Math.abs(dx * s + dz * c)); }
     let kind = 0, coat = 0; for (let q = 0; q < 9; q++) { kind = atKerb(rnd(id, 1 + q * 7)); coat = colour(kind, rnd(id, 2 + q * 7)); if (KINDS[kind].len > 5.05 && room - 2.75 < KINDS[kind].len / 2 + .3) { kind = 0; continue; } if (q > 6) break; if (k && (kinds[k - 1] === kind || coats[k - 1] === coat && q < 3) || k > 1 && kinds[k - 2] === kind || k > 2 && kinds[k - 3] === kind && coats[k - 3] === coat) continue; break; }
-    if (ROBO >= 0 && KINDS[kind].len < 5.05 && rnd(id, 97) < roboKerb(t.x0 + x, t.z0 + z)) { kind = ROBO; coat = colour(ROBO, .5); }      // now and then a driverless taxi waits here; a draw of its own, so that all others stay what they were
+    if (ROBO >= 0 && KINDS[kind].len < 5.05 && rnd(id, 97) < roboKerb(t.x0 + x, t.z0 + z)) { kind = robot(t.x0 + x, t.z0 + z, rnd(id, 98)); coat = colour(kind, .5); }      // now and then a driverless taxi waits here; a draw of its own, so that all others stay what they were
     kinds[k] = kind; coats[k] = coat;
   }
   for (let i = 0; i < n; i++) {

@@ -1,6 +1,6 @@
 /** A car without a driver that somebody has called (features/cab): where it can stop, which way it takes, how it stands at the kerb. It stays one of the cars of traffic.ts and keeps to all their rules; here is only what is its own. One fare at a time.
  *  No drawing: tools/cars/cab.mjs runs it without a browser. See docs/cab.md. */
-import { kerbside, type Edge } from '../../core/graph'; import { CAB, KINDS } from './kinds'; import { bay, LEAVE, NEAR, OPEN, PULL, SPEED, type Car, type Leg, type Traffic } from './traffic';
+import { kerbside, type Edge } from '../../core/graph'; import { cabin, KINDS } from './kinds'; import { bay, LEAVE, NEAR, OPEN, PULL, SPEED, type Car, type Leg, type Traffic } from './traffic';
 const { abs, ceil, hypot, max, min, round } = Math, NEVER = 1e9;
 /** How fast it gets on, as a part of the speed of the street; seconds that a light, a stop sign, a left turn cost. For choosing a way, and for the minutes on the screen. */ const PACE = .6, LIGHT = 12, SIGN = 6, LEFT = 4;
 /** Somewhere it could stop: metres into the street in the direction of travel, where the door will be. w: what that costs the one who walks, in seconds. */
@@ -8,7 +8,7 @@ export interface Goal { arc: number; p: number; w: number; x: number; z: number 
 export class Fares {
   /** The car that is out for somebody. */ car: Car | null = null; /** Set to let it go on from the kerb. */ go = false; /** Metres of tape at which the nose is to stand; -1 while that street is not on the tape. */ S = -1; /** The way did not hold: look for another. */ private stale = false; /** At the next good place. */ private soon = false; private goals: Goal[] = []; private wish = new Map<number, Goal>(); private cost: Float32Array; private via: Int32Array; private heap: number[] = []; private keys: number[] = []; private tried = 0; /** How often in a row it has found no way: the street it is in may lead nowhere after all. */ lost = 0; private free = false; /** Streets one gets to from everywhere and gets away from again: not the way out of a dead end, where nobody can have come in, and not into a crossing that all other streets only lead to. */ private open: Uint8Array | null = null; /** What a traffic light costs. Somebody who stands and waits wants one that meets none. */ private light = LIGHT;
   constructor(private T: Traffic) { const n = T['ok'].length; this.cost = new Float32Array(n).fill(NEVER); this.via = new Int32Array(n).fill(-1); }
-  private edge(a: number): Edge { return this.T['g'].edges[a >> 1]; } private speed(a: number) { return (SPEED[this.edge(a).cls] ?? 9) * PACE; } /** From the middle of the door to the nose. */ private nose(c: Car) { return c.len / 2 - CAB.door[1]; }
+  private edge(a: number): Edge { return this.T['g'].edges[a >> 1]; } private speed(a: number) { return (SPEED[this.edge(a).cls] ?? 9) * PACE; } /** From the middle of the door to the nose. */ private nose(c: Car) { return c.len / 2 - cabin(c.k).door[1]; }
   // ---- the way
   /** Seconds for going from one street into another; NEVER: not allowed. */
   private turn(a: number, b: number) { const t = this.T['turn'](a, b, true); if (t === 9) return NEVER; const k = this.T['g'].ctl[this.T['end'](a)]; return (k === 2 ? t < -.55 ? this.light * .6 : this.light : k === 1 ? SIGN : 1) + (t > .55 ? LEFT : 0); }

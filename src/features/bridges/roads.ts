@@ -2,9 +2,9 @@
  *  A deck is a string of cross sections at every height sample and every bend, so its top is exactly where graph.deck() puts the wheels. */
 import { Shape, PAINT, unit, type P3, type Part, type Colour } from './shape'; import { level, type Way } from './chain';
 export interface Sect { x: number; z: number; y: number; rx: number; rz: number; s: number; gl: number; gr: number }
-export interface Extra { c_e: number[]; c_s: number[]; c_o: number[]; c_g: number[]; c_r: number[]; c_n: number[]; f_n: number[]; f_p: number[]; f_y: number[]; f_g: number[]; f_w: number[]; f_k: number[]; ids: number[] }
+export interface Extra { c_e: number[]; c_s: number[]; c_o: number[]; c_g: number[]; c_r: number[]; c_n: number[]; f_n: number[]; f_p: number[]; f_y: number[]; f_g: number[]; f_w: number[]; f_k: number[]; ids: number[]; /** Ends of tunnels, see pipeline/x_bridges.py. */ mouth?: ArrayLike<number> }
 /** Lines nobody rides through: x0 z0 x1 z1, height of the deck at both ends, how far down the wall reaches. */ export const RAIL = 7; /** x z radius bottom top */ export const POST = 5;
-const CELL = 2048, C = PAINT.concrete, OLD = PAINT.old, PALE = PAINT.pale, rnd = (a: number, b = 0) => { let h = Math.imul(a ^ b * 7919, 2654435761); h = Math.imul(h ^ h >>> 15, 2246822519); return ((h ^ h >>> 13) >>> 0) / 4294967296; };
+const SLAB = 4.2, CELL = 2048, C = PAINT.concrete, OLD = PAINT.old, PALE = PAINT.pale, rnd = (a: number, b = 0) => { let h = Math.imul(a ^ b * 7919, 2654435761); h = Math.imul(h ^ h >>> 15, 2246822519); return ((h ^ h >>> 13) >>> 0) / 4294967296; };
 const at = (q: Sect, v: number, dy = 0): P3 => [q.x + q.rx * v, q.y + dy, q.z + q.rz * v], lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 const g01 = (a: Float32Array | undefined, f: number) => { if (!a) return -3; const t = Math.min(Math.max(f, 0), 1) * (a.length - 1), k = Math.min(t | 0, a.length - 2); return a[k] + (a[k + 1] - a[k]) * (t - k); };
 const motor = (w: Way) => w.cls.startsWith('motorway') || w.cls === 'trunk' || w.cls === 'busway' || w.walk < .8, RANK: Record<string, number> = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, motorway_link: 1 };
@@ -47,6 +47,11 @@ export function roads(ways: Way[], x: Extra, o: { lift: number; pave: number; ba
     // a wall across, where the box girder meets the filled ramp, and at open ends
     const cross = (q: Sect, f: number) => { const c = cell(q.x, q.z).con, A = at(q, -w.wl - .4, -.3), B = at(q, w.wr + .4, -.3), g0 = Math.min(q.gl, A[1]) - .6, g1 = Math.min(q.gr, B[1]) - .6; c.tint(OLD, .5); const n: P3[] = [[A[0], g0, A[2]], [B[0], g1, B[2]], B, A]; c.fan(f > 0 ? n.reverse() : n); };
     if (!bay) { for (let i = 1; i < S.length - 1; i++) { const p = fill[i - 1], n = fill[i]; if (p !== n) cross(S[i], p ? 1 : -1); } if (!d.j0 && !fill[0]) cross(S[0], 1); if (!d.j1 && !fill[S.length - 2]) cross(S[S.length - 1], -1); }
+    // where a street goes on, the deck reaches out over its first metres, a hand below it: the land of the tiles cannot hold the edge beside a wall
+    if (!bay && w.slab) for (const e of [0, 1]) if (!Number.isNaN(w.slab[e])) {
+      const q = S[e ? S.length - 1 : 0], n = S[e ? S.length - 2 : 1], l = Math.hypot(q.x - n.x, q.z - n.z) || 1, u: Sect = { ...q, x: q.x + (q.x - n.x) / l * SLAB, z: q.z + (q.z - n.z) / l * SLAB, y: w.slab[e] - .06, s: e ? q.s + SLAB : q.s - SLAB }, m = e ? { ...q, y: q.y - .012 } : u, o2 = e ? u : { ...q, y: q.y - .012 }, c = cell(q.x, q.z);
+      c.road.tint([255, 255, 255]); q4(c.road, m, o2, -w.wl, 0, w.wr, 0, [[0, m.s, W, code], [W, m.s, W, code], [W, o2.s, W, code], [0, o2.s, W, code]]); c.con.tint(OLD, .6); for (const g of [-1, 1]) side(c.con, m, o2, g, g > 0 ? w.wr : w.wl, [[0, 0], [0, -2.6]], () => c.con.tint(OLD, .6));
+    }
     // the land beside a freeway falls away behind such an end as well: a wing wall on each side, back into the bank, or the wall across hangs there like a sheet of paper
     if (!bay && !sky && d.m) for (const [q, n, open] of [[S[0], S[1], !d.j0], [S[S.length - 1], S[S.length - 2], !d.j1]] as const) if (open) for (const g of [-1, 1]) {
       const v = g * ((g > 0 ? w.wr : w.wl) + .4), A = at(q, v), drop = A[1] - (g > 0 ? q.gr : q.gl); if (drop < .5 || drop > 5) continue; const l = Math.hypot(q.x - n.x, q.z - n.z) || 1, L = Math.min(7, 1.5 + drop * 2), up = Math.max(-.08, Math.min(.08, (q.y - n.y) / l)), B: P3 = [A[0] + (q.x - n.x) / l * L, A[1] + up * L, A[2] + (q.z - n.z) / l * L]; if (mouth(B) || covered(B, k, .8, .3)) continue;
@@ -79,6 +84,12 @@ export function roads(ways: Way[], x: Extra, o: { lift: number; pave: number; ba
       }
     }
   });
+  // ---- portals of tunnels: walls, a lid, and the dark behind; shallow, else the hill shows inside
+  const M = x.mouth ?? []; for (let k = 0; k + 5 < M.length; k += 6) {
+    const px = M[k] / 100, pz = M[k + 1] / 100, ux = M[k + 2] / 1000, uz = M[k + 3] / 1000, w = M[k + 4] / 100 + .9, y = M[k + 5] / 100, c = cell(px, pz).con, p = (s: number, v: number, h: number): P3 => [px + ux * s - uz * v, y + h, pz + uz * s + ux * v], H = 5.6, L = 5.5, ax = (l: number): P3 => [ux * l, 0, uz * l], rt = (l: number): P3 => [-uz * l, 0, ux * l];
+    c.tint(PAINT.black, .12).quad(p(1.4, -w, -.5), p(1.4, w, -.5), p(1.4, w, H), p(1.4, -w, H)); c.quad(p(1.4, w, -.5), p(1.4, -w, -.5), p(1.4, -w, H), p(1.4, w, H));
+    for (const g of [-1, 1]) c.tint(PAINT.concrete, .85).box(p(L - .4, g * (w + .45), H / 2 - .6), ax(L), [0, H / 2 + .6, 0], rt(.45)); c.tint(PALE, .95).box(p(L - .8, 0, H + .75), ax(L + .4), [0, .75, 0], rt(w + 1.3));
+  }
   // ---- columns
   const index = new Map(D.map((d, k) => [d.w.id, k])), ring = (p: P3, r: readonly number[], a: number, b: number, n = 12) => { const o: [number, number][] = []; for (let k = 0; k < n; k++) { const t = (k + .5) / n * Math.PI * 2, c = Math.cos(t) * a, s = Math.sin(t) * b; o.push([p[0] + r[0] * c + r[1] * s, p[2] + r[1] * c - r[0] * s]); } return o; };
   for (let i = 0; i < x.c_e.length;) {

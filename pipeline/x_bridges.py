@@ -10,7 +10,7 @@ from common import *
 T0 = time.time(); say = lambda *a: print('%4.0fs' % (time.time() - T0), *a, flush=True)
 from s1_read import osm, dem, H_at
 import s2_streets as S
-STEP = 12.; CLEAR = 6.6; CAP = .07; OUTB = os.path.join(ROOT, 'public', 'bridges')
+STEP = 12.; CLEAR = 6.6; ROOM = 4.4; CAP = .07; ROUND = 26.; OUTB = os.path.join(ROOT, 'public', 'bridges')
 MOTOR = (0, 13)
 OWN = [(1077.6, -1579.6, 95)]      # x, z, radius: places whose model in features/landmarks brings its own decks (the cathedral's plaza): no foot bridge of the map there
 # the Golden Gate: middle of the south tower, unit vector to the north tower, 1280.2 m further on
@@ -23,6 +23,8 @@ def ease(x, pts):
     a = np.array(pts, float); return PchipInterpolator(a[:, 0], a[:, 1], extrapolate=True)(np.clip(x, a[0, 0], a[-1, 0]))
 gg_profile = lambda u: ease(u, [(-700, 53.5), (-600, 57.6), (-460, 63.0), (-336, 67.0), (-160, 71.4), (0, 75.0), (200, 76.9), (420, 78.0), (640, 78.4), (860, 78.0), (1080, 76.9), (1280, 75.0), (1440, 73.6), (1620, 72.4), (1850, 71.5), (2100, 71.0)])
 bay_profile = lambda d: ease(d, [(-60, 40.0), (0, 42.0), (311, 53.0), (665, 64.5), (1100, 73.0), (1450, 76.4), (1750, 77.0), (2050, 76.4), (2400, 73.0), (2833, 65.5), (3187, 58.6), (3319, 53.83)])
+TRY = os.environ.get('HILLS')      # a folder with try.npy (x_grade.py): solves the decks on those heights and writes bridges.bin there
+land_ = lambda: np.load(os.path.join(TRY, 'try.npy')) if TRY else dem()
 def line(e): return LineString(e['p'])
 def samples(e, step=0):      # short ones finer: where the wall of the ramp ends and the street below begins
     n = max(1, int(np.ceil(e['len'] / (step or STEP / 2 if e['len'] < 150 and 'Golden Gate' not in e.get('name', '') and 'Eisenhower' not in e.get('name', '') else STEP)))); l = line(e); return np.array([l.interpolate(k / n, normalized=True).coords[0] for k in range(n + 1)])
@@ -38,7 +40,7 @@ def deck_edges(P, E):
         elif e['len'] < (45 if e['c'] in MOTOR else 12) and at[e['a']] & D and at[e['b']] & D: extra.add(i)
     return sorted(D | extra), extra
 
-def solve(edges, G, fixed, low, given, cap, bend=18., land=None, ties=()):
+def solve(edges, G, fixed, low, given, cap, bend=18., land=None, ties=(), level=(), room=None):
     """Heights along a net of edges: a stiff string pulled tight over what it has to clear. edges: dicts a, b, p, len, X (samples). Returns one array per edge."""
     ix = {}; idx = []; X = []; L = []; M = []; nn = 0; land = land or [np.full(len(l), -99.) for l in low]
     def new(p, lo, la):
@@ -66,7 +68,22 @@ def solve(edges, G, fixed, low, given, cap, bend=18., land=None, ties=()):
                 v = y + cap(edges[k]) * share * d
                 if b not in fix and v < best.get(b, 1e9): best[b] = v; heapq.heappush(heap, (v, b))
         return np.array([best.get(q, 1e9) for q in range(nn)])
-    L = np.maximum(np.minimum(L, cone(1.)), np.minimum(M, cone(.5)))
+    def curve():      # how far below that line a road is that starts with the slope of its street and takes ROUND metres to reach the steepest grade
+        way = {}
+        for k, e in enumerate(edges):
+            if k in given and isinstance(e['b'], tuple): q = idx[k]; way[q[0]] = min(way.get(q[0], 1), (given[k][0] - given[k][1]) / h[k])
+        start = {q: float(np.clip(way.get(q, 0), -.16, .05)) for q in fix}; far = {q: 0. for q in fix}; heap = [(0., q, start[q]) for q in fix]; heapq.heapify(heap); off = {q: 0. for q in fix}
+        while heap:
+            s, q, m = heapq.heappop(heap)
+            if s > far.get(q, 1e9) or s > ROUND: continue
+            for b, d, k in nb[q]:
+                if s + d < far.get(b, 1e9) and b not in fix: far[b] = s + d; c = cap(edges[k]); u = min(s + d, ROUND); off[b] = (c - m) * (u - u * u / 2 / ROUND); heapq.heappush(heap, (s + d, b, m))
+        return np.array([off.get(q, .065 * ROUND / 2) for q in range(nn)]) if bend > 10 else 0
+    low = curve(); L = np.maximum(np.minimum(L, cone(1.) - low), np.minimum(M, cone(.5) - low))
+    if room:      # what crosses below keeps ROOM metres, even if the road then starts to climb at once
+        W = np.full(nn, -99.)
+        for k, v in enumerate(room): np.maximum.at(W, idx[k], v)
+        L = np.maximum(L, np.minimum(W, cone(1.)))
     r, c, v = [], [], []
     def term(ids, w, s):
         for i, a in zip(ids, w):
@@ -83,6 +100,7 @@ def solve(edges, G, fixed, low, given, cap, bend=18., land=None, ties=()):
                 term((a, q, b), (1 / da, -1 / da - 1 / db, 1 / db), bend ** 2 * 2 / (da + db))
     for k, q, j, s, w in ties:      # strips that share a piece of road lie at one height there
         t = s * (len(idx[j]) - 1); m = min(int(t), len(idx[j]) - 2); term((idx[k][q], idx[j][m], idx[j][m + 1]), (1, t - m - 1, m - t), 6 * w)
+    for k, q, n, w in level: term((idx[k][q], ix[n]), (1, -1), w)      # where decks meet at an angle all of them are level
     A = sp.csr_matrix((v, (r, c)), (nn, nn)) + sp.identity(nn) * 1e-7; y = np.maximum(L, 0); isfix = np.zeros(nn, bool)
     for q, z in fix.items(): isfix[q] = True; y[q] = z
     act = np.zeros(nn, bool); seen = set()
@@ -93,6 +111,54 @@ def solve(edges, G, fixed, low, given, cap, bend=18., land=None, ties=()):
         if (new_ == act).all() or (key := new_.tobytes()) in seen: break
         seen.add(key); act = new_
     y = np.where(isfix, y, np.maximum(y, L)); return [y[np.array(i)] for i in idx]
+
+def approaches(P, E, H, edges, fixed, dset):
+    """The last 24 m of every street that runs on straight into a deck, with their heights: the deck goes on with the slope the street has."""
+    at = collections.defaultdict(list); out = []; way = lambda p: (p[min(1, len(p) - 1)] - p[0]) / (np.hypot(*(p[min(1, len(p) - 1)] - p[0])) + 1e-9)
+    for i, e in enumerate(E):
+        if i not in dset and not e['tunnel'] and not e['bridge']: at[e['a']].append(e['p']); at[e['b']].append(e['p'][::-1])
+    for n in sorted({m for e in edges for m in (e['a'], e['b'])} & set(fixed)):
+        for e in edges:
+            if n not in (e['a'], e['b']) or not at[n]: continue
+            u = way(e['p'] if e['a'] == n else e['p'][::-1]); p = min(at[n], key=lambda p: way(p) @ u)
+            if way(p) @ u > -.8: continue      # the first point is the deck's own end
+            l = LineString(p); m = min(l.length, 24.)
+            if m < 3: continue
+            k = max(1, int(m // 6)); X = np.array([l.interpolate(v).coords[0] for v in sorted({*(m * q / k for q in range(k + 1)), min(SLAB, m)})]); y = H_at(H, X[:, 0], X[:, 1]); y[0] = fixed[n]; out.append(dict(a=n, b=('street', n, e['id']), p=X, X=X, y=y, len=m, wl=3, wr=3, c=5, name='', layer=0))
+    return out
+
+SLAB = 4.2      # metres: so far a deck reaches out over the street it ends at, as the slabs behind a real abutment do (graph.ts, roads.ts)
+def slabs(edges, ghosts):
+    """Height of the street SLAB beyond both ends of every deck; none where no street goes on there."""
+    out = np.full((len(edges), 2), -32768, np.int16); by = {g['b'][1:]: g for g in ghosts}
+    for k, e in enumerate(edges):
+        for q, n in enumerate((e['a'], e['b'])):
+            g = by.get((n, e['id']))
+            if g: s = np.r_[0, np.cumsum(np.hypot(*np.diff(g['X'], axis=0).T))]; out[k, q] = round(float(np.interp(SLAB, s, g['y'])) * 100)
+    return out.ravel()
+
+MOUTHS = (-1800, -3780, -1420, -3560)      # x0 z0 x1 z1: the Presidio's eastern tunnel, whose ends get a portal
+def mouths(H):
+    """Ends of tunnels: x, z, direction into the hill, half width, height of the road; centimetres, thousandths."""
+    P, E, _ = S.graph(); at = collections.Counter(n for e in E if e['tunnel'] for n in (e['a'], e['b'])); out = []
+    for e in E:
+        if not e['tunnel'] or e['c'] not in MOTOR: continue
+        for n, p in ((e['a'], e['p']), (e['b'], e['p'][::-1])):
+            if at[n] > 1 or not (MOUTHS[0] < P[n][0] < MOUTHS[2] and MOUTHS[1] < P[n][1] < MOUTHS[3]): continue
+            u = LineString(p).interpolate(6).coords[0] - P[n]; u /= np.hypot(*u); out += [*np.round(P[n] * 100), *np.round(u * 1000), round(max(e['wl'], e['wr']) * 100), round(float(H_at(H, P[n][:1], P[n][1:])[0]) * 100)]
+    return np.array(out, np.int32)
+
+def flat(edges):
+    """Samples of decks inside a crossing of decks, with the point they are level with."""
+    at = collections.defaultdict(list); out = []
+    for k, e in enumerate(edges): at[e['a']].append((k, e['p'], 0)); at[e['b']].append((k, e['p'][::-1], 1))
+    for n, l in at.items():
+        u = [(p[1] - p[0]) / (np.hypot(*(p[1] - p[0])) + 1e-9) for _, p, _ in l]
+        for i, (k, p, end) in enumerate(l):
+            r = max([max(edges[j]['wl'], edges[j]['wr']) for m, (j, _, _) in enumerate(l) if m != i and abs(u[m] @ u[i]) < .9], default=0)
+            if not r: continue
+            X = edges[k]['X']; d = np.hypot(*(X - p[0]).T); out += [(k, q, n, 3.) for q in np.flatnonzero((d > .1) & (d < r + 2))]
+    return out
 
 def clearances(edges, H, roads, rtree, rh, cap, others=(), rounds=1, start=4.6, deckt=1.6):
     """Lower limit for every sample: land, streets below, decks below (given as polygons with a height)."""
@@ -105,8 +171,20 @@ def clearances(edges, H, roads, rtree, rh, cap, others=(), rounds=1, start=4.6, 
         low.append(l)
     return low, land
 
+def crossings(edges, ground, H):
+    """The least height at every sample over the streets on the ground that really cross below; those that begin where the deck ends do not count."""
+    L = [line(e) for e in ground]; T_ = STRtree(L); out = []
+    for e in edges:
+        l = line(e); m = np.full(len(e['X']), -99.); d = l.length / (len(m) - 1)
+        for j in T_.query(l, 'intersects'):
+            f = ground[j]
+            if {e['a'], e['b']} & {f['a'], f['b']}: continue
+            for p in shapely.points(np.unique(shapely.get_coordinates(l.intersection(L[j])), axis=0)): q = l.project(p) / d; i = [int(q), min(int(q) + 1, len(m) - 1)]; m[i] = np.maximum(m[i], float(H_at(H, np.array([p.x]), np.array([p.y]))[0]) + ROOM)
+        out.append(m)
+    return out
+
 def decks():
-    P, E, _ = S.graph(); H = dem(); G = H_at(H, P[:, 0], P[:, 1]); ids, extra = deck_edges(P, E); dset = set(ids); on = collections.defaultdict(set)
+    P, E, _ = S.graph(); H = land_(); G = H_at(H, P[:, 0], P[:, 1]); ids, extra = deck_edges(P, E); dset = set(ids); on = collections.defaultdict(set)
     for i, e in enumerate(E):
         for n in (e['a'], e['b']): on[n].add(i in dset)
     edges = [dict(E[i], X=samples(E[i]), id=i) for i in ids]; fixed = {n: float(G[n]) for n in {m for e in edges for m in (e['a'], e['b'])} if False in on[n]}
@@ -140,7 +218,7 @@ def decks():
     for e in ground:
         x = samples(e); h = H_at(H, x[:, 0], x[:, 1])
         for a, b, c in zip(x[:-1], x[1:], (h[1:] + h[:-1]) / 2): R.append(LineString([a, b])); rh.append(max(c, SEA))
-    tree = STRtree(R); cap = lambda e: CAP if e['c'] in MOTOR else .065; base, land = clearances(edges, H, R, tree, rh, cap)
+    tree = STRtree(R); cap = lambda e: CAP if e['c'] in MOTOR else .065; base, land = clearances(edges, H, R, tree, rh, cap); room0 = crossings(edges, ground, H)
     # the ramp's own street is not something to clear: near a tie, only the land counts (the cone in solve() does that)
     lay = np.array([e['layer'] for e in edges]); poly = [line(e).buffer(max(e['wl'], e['wr']) * .8, cap_style='flat') for e in edges]; pt = STRtree(poly); over = [[] for _ in edges]
     for k, e in enumerate(edges):
@@ -154,13 +232,13 @@ def decks():
     nx = [{j for n in (e['a'], e['b']) for j in at[n]} for e in edges]
     for k in range(len(edges)):
         for j in nx[k]: kin.update((k, i) for i in nx[j] | {j})
-    say('ready to solve'); y = None; ties = []; wide = STRtree([line(e) for e in edges])
+    ghosts = approaches(P, E, H, edges, fixed, dset); n0 = len(edges); edges_, given_ = edges + ghosts, given | {n0 + k: g['y'] for k, g in enumerate(ghosts)}; free = [np.full(len(g['X']), -9.) for g in ghosts]; level = flat(edges); say('ready to solve'); y = None; ties = []; wide = STRtree([line(e) for e in edges])
     for r in range(5):
-        low = [b.copy() for b in base]
+        low = [b.copy() for b in base]; room = [b.copy() for b in room0]
         if y is not None:
             for k, o in enumerate(over):
-                for q, j, s in o: low[k][q] = max(low[k][q], np.interp(s * (len(y[j]) - 1), np.arange(len(y[j])), y[j]) + CLEAR)
-        y = solve(edges, G, fixed, low, given, cap, land=land, ties=ties); say('round', r); ties = []
+                for q, j, s in o: v = np.interp(s * (len(y[j]) - 1), np.arange(len(y[j])), y[j]); low[k][q] = max(low[k][q], v + CLEAR); room[k][q] = max(room[k][q], v + ROOM)
+        y = solve(edges_, G, fixed, low + free, given_, cap, land=land + free, ties=ties, level=level, room=room + free)[:n0]; say('round', r); ties = []
         for k, e in enumerate(edges):      # merging ramps: where two strips overlap at nearly one height, tie them together
             a, b = wide.query(shapely.points(e['X']), 'dwithin', 20.)
             for q, j in zip(a, b):
@@ -169,7 +247,7 @@ def decks():
                 if s <= 0 or s >= 1 or w < .1 or abs(np.interp(s * (len(y[j]) - 1), np.arange(len(y[j])), y[j]) - y[k][q]) > 3.4: continue
                 a2, b2 = l.interpolate(max(0, s - .01), normalized=True), l.interpolate(min(1, s + .01), normalized=True); u, v = np.array([b2.x - a2.x, b2.y - a2.y]), e['X'][min(q + 1, len(e['X']) - 1)] - e['X'][max(q - 1, 0)]
                 if abs(u @ v) > .92 * np.hypot(*u) * np.hypot(*v): ties.append((k, q, j, s, min(w, 1.)))
-    return P, E, H, G, edges, y, extra, fixed, over
+    return P, E, H, G, edges, y, extra, fixed, over, slabs(edges, ghosts)
 
 def columns(edges, y, H, over, buildings):
     """A column every 30 m or so, not in a street, on a deck below or in a house if there is a way round it."""
@@ -279,14 +357,17 @@ def feet(H, dk, y):
 def id_free(n, F, ids): return True
 
 def write():
-    P, E, H, G, edges, y, extra, fixed, over = decks(); say('decks'); report(edges, y, H)
+    P, E, H, G, edges, y, extra, fixed, over, slab = decks(); say('decks'); report(edges, y, H)
+    from x_grade import under, whole, into; was = H; H = under(H, edges, y, set(fixed))
+    if TRY: np.save(os.path.join(TRY, 'after.npy'), H); pack(os.path.join(TRY, 'bridges.bin'), dict(edges=len(E), step=STEP), dict(e_id=np.array([e['id'] for e in edges], np.uint16), e_n=np.array([len(v) for v in y], np.uint16), y=np.round(np.concatenate(y) * 100).astype(np.int16), slab=slab)); return
+    W = whole(); print('tiles with land taken away', into(np.where(H < was - .004, np.minimum(W, H), W), W))
     from s4_buildings import buildings; bl = [b['g'] for b in buildings() if not b['gone'] and b['mn'] < 3 and 'Tower' not in (b['name'] or '')]; C = columns(edges, y, H, over, bl); say('columns'); F, fy = feet(H, edges, y); print('columns', len(C), 'in the way', sum(c[5] > 1 for c in C), 'foot bridges', len(F), round(sum(e['len'] for e in F)), 'm')
     gl, gr = [], []
     for e in edges:
         x = e['X']; t = np.gradient(x, axis=0); t /= np.hypot(*t.T)[:, None]; r = np.stack([-t[:, 1], t[:, 0]], 1)
         for w, o in ((-e['wl'] - .5, gl), (e['wr'] + .5, gr)): q = x + r * w; o.append(np.maximum(H_at(H, q[:, 0], q[:, 1]), -3))
     cm = lambda v: np.round(np.concatenate(v) * 100).astype(np.int16); fg = [np.maximum(H_at(H, e['X'][:, 0], e['X'][:, 1]), -3) for e in F]
-    n = pack(os.path.join(OUTB, 'bridges.bin'), dict(edges=len(E), step=STEP), dict(e_id=np.array([e['id'] for e in edges], np.uint16), e_n=np.array([len(v) for v in y], np.uint16), y=cm(y), gl=cm(gl), gr=cm(gr), layer=np.array([max(0, e['layer']) for e in edges], np.uint8), len=np.round([e['len'] for e in edges]).astype(np.uint16),
+    n = pack(os.path.join(OUTB, 'bridges.bin'), dict(edges=len(E), step=STEP), dict(e_id=np.array([e['id'] for e in edges], np.uint16), e_n=np.array([len(v) for v in y], np.uint16), y=cm(y), slab=slab, mouth=mouths(H), gl=cm(gl), gr=cm(gr), layer=np.array([max(0, e['layer']) for e in edges], np.uint8), len=np.round([e['len'] for e in edges]).astype(np.uint16),
         c_e=np.array([c[0] for c in C], np.uint16), c_s=np.round([c[1] * 10 for c in C]).astype(np.uint16), c_o=np.round([c[2] * 10 for c in C]).astype(np.int16), c_g=np.round([c[3] * 100 for c in C]).astype(np.int16), c_r=np.round([c[4] * 100 for c in C]).astype(np.uint8), c_n=np.array([c[6] for c in C], np.uint8),
         f_n=np.array([len(e['X']) for e in F], np.uint16), f_p=np.round(np.concatenate([e['X'] for e in F]) * 10).astype(np.int32).ravel(), f_y=cm(fy), f_g=cm(fg), f_w=np.round([e['wl'] * 20 for e in F]).astype(np.uint8), f_k=np.array([e['steps'] | e['wood'] << 1 for e in F], np.uint8))); print('bridges.bin', n, 'bytes')
 def report(edges, y, H):

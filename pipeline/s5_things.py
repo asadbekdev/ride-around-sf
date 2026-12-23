@@ -82,7 +82,11 @@ def at_len(q, l, s):
     j = np.clip(np.searchsorted(l, s, 'right') - 1, 0, len(q) - 2); d = q[j+1] - q[j]; n = np.hypot(*d) or 1; return q[j] + d * ((s - l[j]) / n), d / n
 
 def make():
-    rng = np.random.default_rng(11); nodes, _, areas = osm(); P, E, _ = S.graph(); old = [e for e in E if not e['half']]; at = setbacks(P, old); fresh(P, E, len(old)); K = Kerbs(S.road()); B = STRtree([b['g'] for b in buildings() if not b['gone']]); cov = stage('covers', make_covers); land = S.land(); shapely.prepare(land)
+    rng = np.random.default_rng(11); nodes, _, areas = osm(); P, E, _ = S.graph(); old = [e for e in E if not e['half']]; now = [(e['wl'], e['wr']) for e in E]
+    for e in E: e['wl'], e['wr'] = e.get('was', (e['wl'], e['wr']))
+    setbacks(P, old); fresh(P, E, len(old)); dealt = [(e.pop('sa'), e.pop('sb')) for e in E]      # as long as each street was when its cars were dealt out (s2_kerbs.py has made some streets narrower since)
+    for e, w in zip(E, now): e['wl'], e['wr'] = w
+    at = setbacks(P, old); fresh(P, E, len(old)); K = Kerbs(S.road()); B = STRtree([b['g'] for b in buildings() if not b['gone']]); cov = stage('covers', make_covers); land = S.land(); shapely.prepare(land)
     rt = STRtree(road_cells()); on = lambda tree, p, d=0: np.isin(np.arange(len(p)), tree.query(shapely.points(p), 'dwithin', d)[0] if d else tree.query(shapely.points(p), 'intersects')[0])
     # --- trees
     t = [r for r in json.load(gzip.open(os.path.join(RAW, 'trees.json.gz'))) if r.get('latitude') and r.get('planttype', 'Tree') == 'Tree']; p = np.stack(project([float(r['longitude']) for r in t], [float(r['latitude']) for r in t]), 1)
@@ -125,24 +129,29 @@ def make():
     rng.bit_generator.state = DICE       # where the dice stood in the city of December 21: whatever changes in the parks, the cars at the kerb are dealt as they were
     for ke, e in enumerate(E):
         if e['bridge'] or e['tunnel'] or e['c'] in (0, 1, 8, 13) or e['half'] and not e['name'].endswith(('Kennedy Promenade', 'Dunes')): continue      # of the streets without cars only these have lamps
+        rows = lambda wl, wr, spare: [g for g in (1, -1) if e['ow'] or (wr if g > 0 else wl) >= 3.9][:2 if spare >= 3.8 else 1 if spare >= 1.9 else 0]      # the same rule as graph.kerb(): half a street of 2 m is a lane, not a place to park
         q = e['p']; l = np.cumsum(np.r_[0, np.hypot(*np.diff(q, axis=0).T)]); L = l[-1]; a, b = e['sa'] + 5.5, L - e['sb'] - 5.5; spare = e['wl'] + e['wr'] - e['lanes'] * 3.0 - (1.7 if e['bike'] else 0) - (3 if e['rail'] == 1 and e['lanes'] < 3 else 0)
         if b - a > 8 and 'Golden Gate Bridge' not in e['name']:
             for s, side in zip(np.arange(a + 6, b, 34), range(99)):
                 c, d = at_len(q, l, s); r = np.array([-d[1], d[0]]); sg = 1 if (side + int(q[0][0])) % 2 else -1; w = e['wr'] if sg > 0 else e['wl']; c = c + r * sg * (w + .6); add(2, c[0], c[1], np.arctan2(-r[0] * sg, -r[1] * sg), int(e['c'] in (2, 3)))
-            sides = [g for g in (1, -1) if e['ow'] or (e['wr'] if g > 0 else e['wl']) >= 3.9][:2 if spare >= 3.8 else 1 if spare >= 1.9 else 0]      # the same rule as graph.kerb(): half a street of 2 m is a lane, not a place to park
-            for sg in sides:
-                w = e['wr'] if sg > 0 else e['wl']; s = a + rng.uniform(1.5, 4); line = LineString(q); shut = []
-                for v in vt.query(line, 'dwithin', w + 1.5) if len(dv) else ():
+        # the dice fall as they did before s2_kerbs.py moved the kerbs: the same cars, nearer to the middle, and a row less where there is no room for it any more
+        l0, r0 = e.get('was', (e['wl'], e['wr'])); room = rows(e['wl'], e['wr'], spare) if b - a > 8 else []; a, b = dealt[ke][0] + 5.5, L - dealt[ke][1] - 5.5
+        if b - a > 8 and 'Golden Gate Bridge' not in e['name']:
+            dealt_ = rows(l0, r0, spare + l0 + r0 - e['wl'] - e['wr'])
+            for sg in dealt_ + [g for g in room if g not in dealt_]:
+                die = rng if sg in dealt_ else np.random.default_rng([ke, sg + 1])      # a row that has room only now
+                w, w0 = (e['wr'], r0) if sg > 0 else (e['wl'], l0); s = a + die.uniform(1.5, 4); line = LineString(q); shut = []
+                for v in vt.query(line, 'dwithin', w0 + 1.5) if len(dv) else ():
                     t = line.project(vt.geometries[v]); c, d = at_len(q, l, t); m = ((dv[v, 1] - c[1]) * d[0] - (dv[v, 0] - c[0]) * d[1]) * sg
-                    if abs(m - w) < 1.6: shut.append((t - dv[v, 2] - 2.35, t + dv[v, 2] + 2.35))
+                    if min(abs(m - w), abs(m - w0)) < 1.6: shut.append((t - dv[v, 2] - 2.35, t + dv[v, 2] + 2.35))
                 shut.sort(); u = 0
                 while s < b - 2.5:
                     while u < len(shut) and shut[u][1] <= s: u += 1
-                    if u < len(shut) and shut[u][0] < s: s = shut[u][1] + rng.uniform(.01, .3); continue
-                    if rng.random() < .76:
-                        c, d = at_len(q, l, s); r = np.array([-d[1], d[0]]); h = d if sg > 0 or e['ow'] else -d; c = c + r * sg * (w - 1.08 + rng.normal(0, .06)); cars.append((c[0], c[1], np.arctan2(h[0], h[1]) + rng.normal(0, .012), rng.integers(256), ke, r[0] * sg, r[1] * sg))
-                    s += rng.uniform(5.5, 6.4) + (3.2 if rng.random() < .16 else 0)
-    cars = np.array(cars); ok = ~on(keepoff, cars[:, :2], 3.6) & on(rt, cars[:, :2]) & ~on(rt, cars[:, :2] + cars[:, 5:7] * 1.5) & ~on(STRtree(shapely.points(cars[:, :2])), cars[:, :2] + 1e5)
+                    if u < len(shut) and shut[u][0] < s: s = shut[u][1] + die.uniform(.01, .3); continue
+                    if die.random() < .76:
+                        c, d = at_len(q, l, s); r = np.array([-d[1], d[0]]); h = d if sg > 0 or e['ow'] else -d; c = c + r * sg * (w - 1.08 + die.normal(0, .06)); cars.append((c[0], c[1], np.arctan2(h[0], h[1]) + die.normal(0, .012), die.integers(256), ke if sg in room else -1, r[0] * sg, r[1] * sg))
+                    s += die.uniform(5.5, 6.4) + (3.2 if die.random() < .16 else 0)
+    cars = np.array(cars); cars = cars[cars[:, 4] >= 0]; ok = ~on(keepoff, cars[:, :2], 3.6) & on(rt, cars[:, :2]) & ~on(rt, cars[:, :2] + cars[:, 5:7] * 1.5) & ~on(STRtree(shapely.points(cars[:, :2])), cars[:, :2] + 1e5)
     # no car stands where another street, or the other half of a divided one, has its lane
     nr = [k for k, e in enumerate(E) if not (e['bridge'] or e['tunnel']) and e['c'] != 0]; lt = STRtree([LineString(E[k]['p']) for k in nr]); ci, li = lt.query(shapely.points(cars[:, :2]), 'dwithin', 6.); own = cars[:, 4].astype(int)
     for c, j in zip(ci, li):
@@ -155,6 +164,8 @@ def make():
     # nor on a streetcar's (the same rule as src/features/streetcar/clear.ts), nor in a bus stop, nor where no car may drive: Market Street. All this after the dice are thrown: the other cars stay where they were
     if os.path.exists(f := os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src/features/streetcar/tracks.json')): tk = STRtree([LineString(np.reshape(t, (-1, 2)) / 10) for t in json.load(open(f))]); h = np.stack([np.sin(cars[:, 2]), np.cos(cars[:, 2])], 1) * 1.9; ok &= ~on(tk, cars[:, :2], 2.42) & ~on(tk, cars[:, :2] + h, 2.42) & ~on(tk, cars[:, :2] - h, 2.42)
     was = int(ok.sum()); ok &= ~zones([(x, z, yaw) for k, x, z, yaw, _ in pr if k == 7], E)(cars[:, :2]); print('parked in bus stops, taken away', was - int(ok.sum())); shut = np.array([e['shut'] or e['c'] == 12 for e in E]); ok &= ~shut[cars[:, 4].astype(int)]
+    # the whole car on the road, and no wall within 60 cm of it
+    f = np.stack([np.sin(cars[:, 2]), np.cos(cars[:, 2])], 1); box_ = lambda l, w: shapely.polygons(np.stack([cars[:, :2] + f * l * i + np.stack([f[:, 1], -f[:, 0]], 1) * w * j for i, j in ((.5, .5), (.5, -.5), (-.5, -.5), (-.5, .5))], 1)); wall = STRtree([b['g'] for b in buildings() if not b['gone'] and b['mn'] < 3]); hug = np.zeros(len(cars), bool); hug[wall.query(box_(4.6, 1.9), 'dwithin', .6)[0]] = True; out = np.zeros(len(cars), bool); out[K.t.query(box_(4., 1.5), 'intersects')[0]] = True; print('parked at a wall or over a kerb, taken away', int((ok & (hug | out)).sum())); ok &= ~hug & ~out
     # two streets may have put cars on the same spot
     ct = STRtree(shapely.points(cars[:, :2])); a, b = ct.query(shapely.points(cars[:, :2]), 'dwithin', 4.4); ok[np.maximum(a, b)[a != b]] = False; cars = cars[ok]; sb = STRtree(shapely.points(np.array(busy))); cars = cars[~on(sb, cars[:, :2], 3.2)]; cars = cars[np.hypot(cars[:, 0] - 2540, cars[:, 1] + 2450) > 15]     # the last: a free view where every ride begins (START in features/journey)
     # --- shared scooters, set out by rule and by chance (no operator's data): in small rows at the kerb by shops, bus stops, bicycle racks and corners, more of them where the city is busy

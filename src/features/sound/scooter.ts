@@ -21,7 +21,7 @@ export class Scooter {
     const rg = m.gain(0, m.own); m.loop('rattle', rg); this.rattle = new Knob(rg.gain, .04);
     const sg = m.gain(0, m.own); this.cry = m.loop('squeal', sg); this.squeal = new Knob(sg.gain, .06); const rb = m.filter('bandpass', 2900, .8), rbg = m.gain(0, m.own); m.loop('hiss', rb); rb.connect(rbg); this.rub = new Knob(rbg.gain, .06);
     // --- wind: each ear has its own
-    const sp = ac.createChannelSplitter(2), mg = ac.createChannelMerger(2), l = m.filter('lowpass', 500, .5), r = m.filter('lowpass', 500, .5), gl = m.gain(0), gr = m.gain(0); m.loop('wind', sp); sp.connect(l, 0); sp.connect(r, 1); l.connect(gl).connect(mg, 0, 0); r.connect(gr).connect(mg, 0, 1); mg.connect(m.out); this.windL = new Knob(gl.gain, .12); this.windR = new Knob(gr.gain, .12); this.cutL = new Knob(l.frequency, .12); this.cutR = new Knob(r.frequency, .12);
+    const sp = ac.createChannelSplitter(2), mg = ac.createChannelMerger(2), l = m.filter('lowpass', 500, .5), r = m.filter('lowpass', 500, .5), gl = m.gain(0), gr = m.gain(0); m.loop('wind', sp); sp.connect(l, 0); sp.connect(r, 1); l.connect(gl).connect(mg, 0, 0); r.connect(gr).connect(mg, 0, 1); mg.connect(m.gust); this.windL = new Knob(gl.gain, .12); this.windR = new Knob(gr.gain, .12); this.cutL = new Knob(l.frequency, .12); this.cutR = new Knob(r.frequency, .12);
   }
   frame(n: Now, t: number) {
     const m = this.m, on = n.on ? 1 - n.afoot : 0, rides = on > .5; this.hush += (on - this.hush) * Math.min(1, n.dt * 8); const v = Math.abs(n.speed) * this.hush, dt = n.dt, f = FLOOR[n.floor === 1 ? 12 : n.floor === 2 ? 11 : n.deck ? 10 : n.cls] ?? FLOOR[0];

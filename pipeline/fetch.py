@@ -46,6 +46,7 @@ jobs = {
  'parcels': lambda: save('parcels.json.gz', lambda: soda('acdm-wktn', 'blklot,mapblklot,zoning_code,shape', 'active=true', page=20000)),
  'trees': lambda: save('trees.json.gz', lambda: soda('tkzw-k3nq', 'species,mapdbh,latitude,longitude,planttype')),
  'hoods': lambda: save('hoods.json.gz', lambda: soda('gfpk-269f', '*')),
+ 'curbs': lambda: save('curbs.json.gz', lambda: soda('emxt-b6yg', '*', page=20000)),      # the real kerbs, public domain (PDDL): s2_kerbs.py
  'dem': lambda: terrain(15, BOX),
  'demfar': lambda: terrain(11, (-123.1, 37.35, -121.9, 38.15)),
 }

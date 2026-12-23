@@ -1,6 +1,7 @@
 /** The city around the rider: beds by place, passing cars, people, and everything that has a spot of its own.
  *  At most 24 voices, shared out for good (LOTS): cars, talkers, standing sources, single sounds, 2 fog horns. In each lot the nearest (loudest) win. */
 import { clamp, ramp, rnd, Strip, type Mix } from './mix'; import { Bed } from './beds'; import { Car, weight } from './vehicles'; import { carts, corners, doors } from './stalls'; import { Spot, Street, type Places, type Venue } from './places'; import { blow, FIRM, hornOf, ANGRY, LONG, pitchOf, polite, SHORT, TAP, TWO } from './horns'; import { Crew, sites, type Site } from './works'; import { Callers } from './callers'; import type { Now } from './now'; import type { Graph } from '../../core/graph';
+/** Nobody in there who would press the horn. */ const AUTO = new Set(['robo', 'cyber', 'zoox']);
 export interface Said { sealions: number; masts: number; beds: Record<string, number>; calls: Record<string, number[][]>; voices: Record<string, number[][]> }
 /** Voices: cars, talkers, standing sources, single sounds; how many of the standing ones may be music. */
 export const LOTS = { high: [8, 4, 5, 5, 2], low: [5, 2, 4, 4, 1] };
@@ -101,7 +102,7 @@ export class City {
     const hill = Math.hypot(e.x - 2802, e.z + 3596); if (this.due(3, t, 40, hill < 600 ? .9 : hill < 1800 || s.green > .3 ? .12 : 0) && day > .5) { const f = n.zoo?.parrots, q = f && f.length && f[0].on ? f[0] : null, d = 38, vx = q ? 0 : -sa * 9 + ca * 3, vz = q ? 0 : -ca * 9 - sa * 3; this.call('parrots', q ? q.x : e.x + sa * d, q ? q.y : y + 14, q ? q.z : e.z + ca * d, .5, 9, 11000, .15, t, .05, vx, vz); }
     // horns are rare here: now and then one between the houses, and once in a while a driver near by who has to wait
     if (this.due(4, t, 80, clamp(T + s.life * .5) * (1 - n.night * .5))) { const d = 90 + rnd() * 130, k = rnd() * 1e4 | 0; this.toot('', k, e.x + sa * d, y, e.z + ca * d, .5 * HORN, 9, 2600, 1, polite(), t); }
-    if (n.cars && this.due(7, t, 150, clamp(T + s.life + .15) * (1 - n.night * .7))) { let c: any = null, m = 0; for (let k = 0; k < n.cars.length; k++) { const q = n.cars[k]; if (!q || q.on === false || q.gone || q.kind === 'robo' || weight(q.kind) !== 1 || !(q.speed < 2.5)) continue; const d = Math.hypot(q.x - e.x, q.z - e.z); if (d > 14 && d < 80 && rnd() * ++m < 1) c = q; } if (c) this.press(c, rnd() < .55 ? TAP : rnd() < .6 ? TWO : SHORT, t, n); }
+    if (n.cars && this.due(7, t, 150, clamp(T + s.life + .15) * (1 - n.night * .7))) { let c: any = null, m = 0; for (let k = 0; k < n.cars.length; k++) { const q = n.cars[k]; if (!q || q.on === false || q.gone || AUTO.has(q.kind) || weight(q.kind) !== 1 || !(q.speed < 2.5)) continue; const d = Math.hypot(q.x - e.x, q.z - e.z); if (d > 14 && d < 80 && rnd() * ++m < 1) c = q; } if (c) this.press(c, rnd() < .55 ? TAP : rnd() < .6 ? TWO : SHORT, t, n); }
     if (this.due(5, t, 210, clamp(T + s.life + .25)) && t - this.began > 40) { const d = 420 + rnd() * 300; this.shot('siren', e.x + sa * d, y + 20, e.z + ca * d, .55, 26, 1500, 1.2, t, .95 + rnd() * .1, 0, 0, ca * 14, -sa * 14); }
   }
   /** Fog on the Gate: the south tower gives one low blast of two seconds every twenty; midspan answers twice every forty, high then low. */

@@ -1,5 +1,5 @@
 /** What cars are made of: lacquer over paint, dark glass, lamps, number plates, dust. One material for each level of detail, shared by all bodies. */
-import * as THREE from 'three/webgpu'; import * as TSL from 'three/tsl'; import { CAB, COLOURS, HAIL } from './kinds'; import { uniform, uniformArray } from '../../core/uniform'; import { across } from '../../core/windows';
+import * as THREE from 'three/webgpu'; import * as TSL from 'three/tsl'; import { CAB, COLOURS, CYBERCAB, HAIL, SHUTTLE } from './kinds'; import { uniform, uniformArray } from '../../core/uniform'; import { across } from '../../core/windows';
 const { attribute, Fn, If, float, int, vec2, vec3, vec4, varying, texture, mix, cross, dot, sin, cos, step, smoothstep, fract, floor, max, min, clamp, normalize, positionWorld, transformNormalToView, screenCoordinate, positionViewDirection, mx_noise_float, uv, abs, select, reflect, cameraPosition, fwidth, sign } = TSL as any;
 export const PLAIN = 0, PAINT = 1, GLASS = 2, HEAD = 3, TAIL = 4, BLINK = 5, BACK = 6, PLATE = 7, LENS = 8, /** Little status lights; line number; saloon with its lamps on at night, and the windows of one. */ LED = 9, SIGN = 10, ROOM = 11, WINDOW = 12, /** Shines by itself, by day too: screens, the ring of the driverless taxi. */ GLOW = 13;
 /** Bits of an instance's lamps. */
@@ -7,7 +7,7 @@ export const BRAKE = 1, LEFT = 2, RIGHT = 4, LIT = 8, RUNNING = 16, HAZARD = LEF
 const c = new THREE.Color(), PAL = uniformArray(COLOURS.map(([h, f]) => { c.setHex(h as number); return new THREE.Vector4(c.r, c.g, c.b, f as number); }), 'vec4');
 /** How far the steering wheel of the driverless taxi leans back, as TILT in tools/cars/waymo.py. */ const LEAN = .29;
 export const night = uniform(0), /** 1: lacquer, glass and metal mirror the street, 0 (phones): only the sky. */ gloss = uniform(1); let time: any = float(0);
-/** What `hub.w` says about a part that moves: 1 front wheel, 2 wheel, 3 sensor drum, 4 small sensor drum, 5 there on some cars only (a passenger), 6 and 7 leaf of a door that swings about its edge, 8 coach door that comes out and slides forward, 9 rear door of the driverless taxi, 10 its steering wheel, 11 what its dome shows while HAIL is on. See `hubs` in tools/cars/make.py.
+/** What `hub.w` says about a part that moves: 1 front wheel, 2 wheel, 3 sensor drum, 4 small sensor drum, 5 there on some cars only (a passenger), 6 and 7 leaf of a door that swings about its edge, 8 coach door that comes out and slides forward, 9 rear door of the driverless taxi, 10 its steering wheel, 11 what its dome shows while HAIL is on, 12 door of the Cybercab, 13 and 14 leaves of the Zoox's door that go ahead and back. See `hubs` in tools/cars/make.py.
  *  Each car: at = place and how much of it is there (0..1, below 0 the other half of the dots), turn, look = colour + dust, steering, wheels' turn, lamps. */
 const at = () => attribute('at', 'vec4'), look = () => attribute('look', 'vec4'), spinning = (q: any, v: any) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 function shape(wheels: boolean, slim = false) {
@@ -19,7 +19,9 @@ function shape(wheels: boolean, slim = false) {
     .ElseIf(hub.w.lessThan(5.5), () => { if (!dir) p.mulAssign(step(fract(fract(L.x).mul(17.3)), .45).mul(step(L.w, HAIL))); }).ElseIf(hub.w.lessThan(7.5), () => { const o = open(); p.assign(about(p, smoothstep(0, 1, o).mul(1.5).mul(select(hub.w.lessThan(6.5), float(1), float(-1))))); })
     .ElseIf(hub.w.lessThan(8.5), () => { if (!dir) { const o = open(); p.addAssign(vec3(smoothstep(0, .3, o).mul(-.13), 0, smoothstep(.2, 1, o).mul(.86))); } })
     .ElseIf(hub.w.lessThan(9.5), () => { p.assign(about(p, smoothstep(0, 1, open()).mul(CAB.swing))); }).ElseIf(hub.w.lessThan(10.5), () => { const a = vec3(0, -Math.sin(LEAN), Math.cos(LEAN)), g = L.y.mul(-9), k = cos(g); p.assign(p.mul(k).add(cross(a, p).mul(sin(g))).add(a.mul(dot(a, p).mul(k.oneMinus())))); })
-    .Else(() => { if (!dir) p.mulAssign(has(HAIL).select(float(1), float(0))); }); };
+    .ElseIf(hub.w.lessThan(11.5), () => { if (!dir) p.mulAssign(has(HAIL).select(float(1), float(0))); })
+    .ElseIf(hub.w.lessThan(12.5), () => { const [x, y, z] = CYBERCAB.axis, l = Math.hypot(x, y, z), a = vec3(x / l, y / l, z / l), g = smoothstep(0, 1, open()).mul(CYBERCAB.swing), k = cos(g); p.assign(p.mul(k).add(cross(a, p).mul(sin(g))).add(a.mul(dot(a, p).mul(k.oneMinus())))); })
+    .Else(() => { if (!dir) { const o = open(); p.addAssign(vec3(smoothstep(0, .28, o).mul(-SHUTTLE.out), 0, smoothstep(.16, 1, o).mul(select(hub.w.lessThan(13.5), float(SHUTTLE.slide), float(-SHUTTLE.slide))))); } }); };
   const place = Fn(() => { const p = attribute('position', 'vec3').toVar(); if (slim) p.mulAssign(vec3(.91, .955, .975)); if (hub) If(hub.w.greaterThan(.5), () => { p.subAssign(hub.xyz); If(hub.w.lessThan(2.5), () => { p.assign(roll(p, vec3(0))); }).Else(() => { move(p, false); }); p.addAssign(hub.xyz); }); return spinning(Q, p).add(A.xyz); })();
   const facing = Fn(() => { const p = vec3(n).toVar(); if (hub) If(hub.w.greaterThan(.5), () => { If(hub.w.lessThan(2.5), () => { p.assign(roll(p, vec3(0))); }).Else(() => { move(p, true); }); }); return spinning(Q, p); })();
   return { place, normal: transformNormalToView(facing), out: varying(facing) };
@@ -73,8 +75,8 @@ export function materials(atlas: THREE.Texture, meta: any, clock: any, u: Light)
 }
 /** Casts shadows and is not seen itself. It is a little slimmer than the car, so that the car does not darken itself. */
 export function caster(sunDir: any) { const m: any = new THREE.MeshBasicNodeMaterial(), s = shape(false, true); m.name = 'car shadow'; m.positionNode = s.place.sub(sunDir.mul(.03)); m.colorWrite = false; m.depthWrite = false; m.depthTest = false; return m; }
-/** The dark under a car. */
+/** The dark under a car, and round it: half the sky is hidden from the road beside a sill, a good half metre out. */
 export function under() {
-  const m: any = new THREE.MeshBasicNodeMaterial(), A = at(), Q = attribute('turn', 'vec4'), S = attribute('look', 'vec4'), p = attribute('position', 'vec3'); m.name = 'car underneath'; m.positionNode = spinning(Q, vec3(p.x.mul(S.x), .018, p.z.mul(S.y))).add(A.xyz);
-  const v = varying(vec4(p.x.mul(S.x), p.z.mul(S.y), S.x, S.y), 'vUnder'), f = varying(A.w, 'vUnderIn'), q = abs(v.xy).sub(v.zw.sub(.72)), d = max(q, 0).length().add(min(max(q.x, q.y), 0)); m.colorNode = vec3(0); m.opacityNode = smoothstep(.72, -.1, d).pow(1.5).mul(.8).mul(f); m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; return m;
+  const m: any = new THREE.MeshBasicNodeMaterial(), A = at(), Q = attribute('turn', 'vec4'), S = attribute('look', 'vec4'), p = attribute('position', 'vec3'); m.name = 'car underneath'; const R = S.xy.add(.45); m.positionNode = spinning(Q, vec3(p.x.mul(R.x), .018, p.z.mul(R.y))).add(A.xyz);
+  const v = varying(vec4(p.x.mul(R.x), p.z.mul(R.y), S.x, S.y), 'vUnder'), f = varying(A.w, 'vUnderIn'), q = abs(v.xy).sub(v.zw.sub(.72)), d = max(q, 0).length().add(min(max(q.x, q.y), 0)); m.colorNode = vec3(0); m.opacityNode = smoothstep(1.14, .02, d).pow(1.4).mul(.86).mul(f); m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; return m;
 }

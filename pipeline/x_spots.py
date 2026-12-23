@@ -4,7 +4,8 @@ import glob, sys, shapely
 from common import *
 from scipy.spatial import cKDTree
 from x_parks import ROAD, WALK, YARD, GRASS, PATH, SAND, WOOD, PITCH, PLAZA, SERVICE, WATER, MIXED, cut, parks, roofs, tiles
-box = shapely.box
+from x_grade import SURVEY
+box = shapely.box; poly = lambda *p: shapely.Polygon(p)
 def house(cx, cz, yaw, w, d):
     """The ground plan of a landmark: middle, yaw, half length and half depth, as in features/landmarks."""
     a = np.radians(yaw); c, s = np.cos(a), np.sin(a); return shapely.Polygon([(cx + x * c + z * s, cz - x * s + z * c) for x, z in ((-w, -d), (w, -d), (w, d), (-w, d))])
@@ -39,22 +40,9 @@ FLOATS = [(box(2262, -4546, 2322, -4480), 60), (box(2190, -4400, 2246, -4362), 4
     (box(440, -4076, 472, -3996), 600)]
 # the deck of a pier: outline, metres above the sea
 FLAT = {'Pier 39': (shapely.Polygon([(2318, -4640), (2430, -4640), (2430, -4560), (2415, -4450), (2453, -4362), (2470, -4350), (2470, -4300), (2388, -4300), (2394, -4362), (2332, -4500), (2325, -4502), (2305, -4541)]).buffer(6), 3.0)}
-# where the ground of the map is wrong and the survey saw it right: outline, metres until its heights hold in full. The outlines keep off the shore and the ends of the bridges, whose heights are fixed, and stay 14 m from each other
-poly = lambda *p: shapely.Polygon(p)
-SURVEY = {
-    'Hallidie Plaza': (poly((2552, -1602), (2578, -1618), (2622, -1624), (2634, -1616), (2634, -1604), (2602, -1572), (2590, -1572), (2584, -1546), (2560, -1542), (2552, -1556)), 4),
-    'the Mission, 14th to 18th Street': (poly((1290, 440), (2100, 440), (2110, 880), (1290, 900)), 12),
-    'Mission Rock': (poly((4226, -730), (4395, -734), (4412, -720), (4416, -645), (4405, -580), (4376, -580), (4376, -525), (4304, -525), (4304, -494), (4226, -494)), 8),
-    'Pier 70': (poly((4572, 1285), (4634, 1285), (4634, 1180), (4735, 1188), (4735, 1125), (4766, 1125), (4766, 1180), (4880, 1180), (4870, 1330), (4775, 1330), (4775, 1376), (4600, 1376), (4572, 1335)), 8),
-    'Hunters View': (poly((4975, 3670), (5110, 3670), (5260, 3690), (5290, 3790), (5290, 3930), (5000, 3930), (4985, 3860), (4975, 3800)), 8),
-    'the top of Yerba Buena': (poly((5955, -4660), (6100, -4685), (6250, -4685), (6302, -4602), (6338, -4620), (6352, -4642), (6418, -4644), (6420, -4560), (6372, -4500), (6360, -4440), (6425, -4400), (6450, -4368), (6536, -4368), (6536, -4312), (6490, -4284), (6440, -4284), (6400, -4300), (6330, -4316), (6300, -4345), (6180, -4345), (5960, -4345), (5930, -4420), (5985, -4480), (5985, -4570)), 8),
-    'the circle at Mission Creek': (poly((3590, -95), (3810, -95), (3815, -16), (3950, -16), (3950, 88), (3680, 90), (3630, 30), (3576, 2), (3572, -60)), 8),
-    'Alice Griffith': (poly((4500, 5440), (4530, 5440), (4640, 5520), (4655, 5560), (4615, 5590), (4600, 5640), (4560, 5692), (4500, 5725), (4485, 5715), (4560, 5590), (4595, 5540)), 8),
-    'Summit Way': (poly((-3536, 6012), (-3440, 6012), (-3300, 6030), (-3230, 6090), (-3196, 6110), (-3225, 6180), (-3225, 6235), (-3262, 6235), (-3310, 6190), (-3400, 6146), (-3536, 6146)), 6),
-    'the hill at Yosemite Slough': (poly((4660, 5000), (4720, 4945), (4850, 4940), (4865, 5000), (4850, 5060), (4800, 5085), (4745, 5060), (4680, 5030)), 10),
-    'the lawns on top of the Presidio\'s tunnel': (poly((-1772, -3590), (-1772, -3700), (-1690, -3752), (-1600, -3752), (-1488, -3790), (-1454, -3786), (-1442, -3770), (-1440, -3718), (-1424, -3712), (-1424, -3644), (-1464, -3630), (-1470, -3585), (-1500, -3560), (-1560, -3578), (-1700, -3575)), 8)}
-# building pits and heaps of soil the survey saw in there: the ground around goes on through them
-FILL = [box(4752, 1214, 4850, 1296), box(3728, -52, 3770, -8)]
+# a pit with the entrance of a station, cut out after the streets are graded (all other ground that the survey knows better: x_grade.py)
+PIT = {
+    'Hallidie Plaza': (poly((2552, -1602), (2578, -1618), (2622, -1624), (2634, -1616), (2634, -1604), (2602, -1572), (2590, -1572), (2584, -1546), (2560, -1542), (2552, -1556)), 4)}
 # piers whose deck lies higher than the map has it: land in the outline, metres above the sea, metres until it has come up from the ground beside
 DECK = {'the piers of Fort Mason': (shapely.union_all([poly((425, -4300), (462, -4300), (505, -3985), (478, -3985)), poly((500, -4345), (560, -4345), (590, -4136), (535, -4128)), poly((600, -4365), (668, -4365), (700, -4150), (636, -4136))]), 5.0, 12)}
 # trees that stand in a model or on its steps, and a bin and a fountain in a wall: x, z
@@ -126,14 +114,6 @@ def survey(g, soft):
         f = f'{OUT}/tiles/{i}_{j}.bin'; m, a = unpack(f); a = dict(a); was = a['h']; heights(a, new)
         if (a['h'] != was).any(): pack(f, m, a); n += 1
     return n
-def fill(g):
-    """Flat or evenly sloping ground through an outline, after what lies up to 9 m round it."""
-    from scipy.interpolate import RBFInterpolator; out = []; edge = g.exterior
-    def see(x, z, h): X, Z = x + i * T, z + j * T; k = ~shapely.contains_xy(g, X, Z) & (shapely.distance(edge, shapely.points(X, Z)) < 9); out.append(np.stack([X[k], Z[k], h[k]], 1)); return h
-    for i, j in around(g.buffer(9)): heights(dict(unpack(f'{OUT}/tiles/{i}_{j}.bin')[1]), see)
-    out = np.unique(np.concatenate(out).round(3), axis=0); by = RBFInterpolator(out[:, :2], out[:, 2], kernel='linear', smoothing=8)
-    def new(x, z, h): X, Z = x + i * T, z + j * T; k = shapely.contains_xy(g, X, Z); h = np.array(h, float); h[k] = by(np.stack([X[k], Z[k]], 1)) if k.any() else 0; return h
-    for i, j in around(g): f = f'{OUT}/tiles/{i}_{j}.bin'; m, a = unpack(f); a = dict(a); heights(a, new); pack(f, m, a)
 def deck(g, y, soft):
     """Lifts the land in an outline (what stands more than 1 m over the sea) to one height; the water beside it stays."""
     out = []
@@ -233,7 +213,7 @@ def clear(g):
     return n
 def changed():
     """Where the ground is another one than in the old height model. Not Hallidie Plaza: the grids of the distance are wider than its pit."""
-    return shapely.union_all([g.buffer(soft) for k, (g, soft) in SURVEY.items() if k != 'Hallidie Plaza'] + [g for g, _, _ in DECK.values()])
+    return shapely.union_all([g.buffer(soft) for g, soft in SURVEY.values()] + [g for g, _, _ in DECK.values()])
 def now(x, z, old):
     """Heights of the distance's grids at x, z (metres): in the changed places what the tiles have, elsewhere `old`."""
     G = changed(); out = old.copy(); shapely.prepare(G); k = np.flatnonzero(shapely.contains_xy(G, x.ravel(), z.ravel())); had = {}
@@ -280,12 +260,11 @@ def main():
             f = f'{OUT}/tiles/{i}_{j}.bin'; m, a = unpack(f); a = dict(a); E = shapely.transform(g, lambda c: c - (i * T, j * T))
             if cut(m, a, E, lambda k, q: {new: [q & E], k: [q - E]} if k in old else None): pack(f, m, a); print(name, i, j)
         stone(g, kind)
-    for name, (g, soft) in SURVEY.items(): print(name, 'as surveyed in', survey(g, soft), 'tiles')
-    for g in FILL: fill(g)
+    for name, (g, soft) in PIT.items(): print(name, 'as surveyed in', survey(g, soft), 'tiles')
     for g, big in FLOATS: afloat(g, big)   # before the piers, which look at the land beside them
     for g, y, soft in DECK.values(): deck(g, y, soft)
     # the houses round Hallidie Plaza stand on the street above it and stay as they are
-    settle(shapely.union_all([g for k, (g, _) in SURVEY.items() if k != 'Hallidie Plaza'] + [g for g, _, _ in DECK.values()]))
+    settle(shapely.union_all([g for g, _ in SURVEY.values()] + [g for g, _, _ in DECK.values()]))
     orchard(); twins(); gone(BIN)
     for name, g in CLEAR.items(): print('trees out of', name + ':', clear(g))
     for q in LOW: lower(*q)

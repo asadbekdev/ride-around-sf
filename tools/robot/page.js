@@ -90,4 +90,6 @@ export async function walls(places) { O.mode = 'walls'; O.edge = undefined; find
 /** Kinds of ground at random spots near a place, for choosing where to start. */
 export async function spots(x, z, n, seed) { await here(x, z, 60); const rnd = dice(seed), out = []; for (let k = 0; k < n * 12 && out.length < n; k++) { const a = x + (rnd() - .5) * 180, b = z + (rnd() - .5) * 180, c = W.surface(a, b); if (c === WATER || inside(a, b) || c === 0 && rnd() < .8 || c === 2 && rnd() < .7) continue; out.push([+a.toFixed(1), +b.toFixed(1), rnd() * 6.283, seed * 97 + k, c]); } return out; }
 export const probe = () => ({ x: R.x, z: R.z, y: R.y, speed: R.speed, cause: cause() });
-window.robot = { init, lanes, wild, walls, spots, inside, probe, here, lane };
+/** For novice.js. */
+const breath = () => { met = simmed = waited = 0; }, waitedFor = () => waited;
+window.robot = { init, lanes, wild, walls, spots, inside, probe, here, lane, step, want, cause, dice, breath, waitedFor };

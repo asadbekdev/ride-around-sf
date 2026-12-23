@@ -1,0 +1,13 @@
+/** What stands on the keys, and which of them can be given other work (core/settings.ts `keys`, core/input.ts). */
+import { put, settings } from '../../core/settings';
+/** By the name the game knows them by. */ export const WORK: [code: string, does: string][] = [['KeyW', 'Go, walk ahead'], ['KeyS', 'Brake, then back up'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['ShiftLeft', 'Kick, run'], ['Space', 'Jump, brake'], ['KeyE', 'Get off, get on'], ['KeyB', 'Bell'], ['KeyC', 'Change the view'], ['KeyM', 'Map'], ['KeyL', 'Record a ride'], ['KeyF', 'Photograph'], ['KeyT', 'Phone'], ['KeyG', 'Hold on to a cable car'], ['KeyR', 'Back on the road']];
+const MOVES = new Set(WORK.map(w => w[0])), SIGNS: Record<string, string> = { ShiftLeft: 'Shift', ShiftRight: 'Right Shift', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<' };
+/** Letters as this keyboard has them printed (a French one has Z where W is); only some browsers tell. */ const printed = new Map<string, string>(); (navigator as any).keyboard?.getLayoutMap?.().then((m: Map<string, string>) => { for (const [c, s] of m) printed.set(c, s.toUpperCase()); }, () => {});
+const face = (code: string) => /^(Shift|Space)/.test(code) ? SIGNS[code] ?? code : printed.get(code) ?? SIGNS[code] ?? code.replace(/^(Key|Digit)/, '');
+/** The key that does this work now, '' none. */ export const key = (work: string) => { for (const c in settings.keys) if (settings.keys[c] === work) return c; return work in settings.keys ? '' : work; };
+/** What stands on it. `k` as in a text: "W", "Shift", "Space"; anything else ("click", "Enter") is given back. */ export const cap = (k: string) => { const c = k.length === 1 ? 'Key' + k : k === 'Shift' ? 'ShiftLeft' : k; if (!MOVES.has(c)) return k; const p = key(c); return p ? face(p) : 'no key'; };
+/** Letters, digits, signs, Space and Shift: the rest belongs to the browser, the menus or the phone. */ export const fit = (code: string) => /^(Key[A-Z]|Digit\d|Space|Shift(Left|Right)|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|Semicolon|Quote|Comma|Period|Slash|IntlBackslash)$/.test(code);
+/** Gives the work of a key to another one. If that one had work of its own, the two change places; says whose. */
+export function give(work: string, to: string): string {
+  const from = key(work), other = settings.keys[to] ?? (MOVES.has(to) ? to : ''); if (from === to) return ''; const k = { ...settings.keys }; k[to] = work; if (from) k[from] = other; for (const c in k) if (k[c] === c || !k[c] && !MOVES.has(c)) delete k[c]; put('keys', k); return other;
+}

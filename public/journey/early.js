@@ -64,9 +64,16 @@
   if (tall.addEventListener) tall.addEventListener('change', rule); if (none) { rule(); return; }
   // ---- the start: the button, Enter or Space. In that very moment the picture dives into the fog, with the wind in one's ears, and stays in it until the city is here: that needs nothing from the net and nothing from the game, and it is moved by the graphics card alone, however busy the page is
   function press() {
-    if (T.pressed) return; T.pressed = performance.now(); if (T.el) { T.el.classList.add('dive'); T.el.querySelector('button').disabled = true; } if (!robot) { sound(); try { T.ac.resume().catch(function () { /* nothing to play it with just now */ }); blow(T.ac); } catch (e) { /* no sound here */ } if (phone && turns) wide(); } rule();
+    if (T.pressed) return; T.pressed = performance.now(); if (T.el) { T.el.classList.add('dive'); T.el.querySelector('button').disabled = true; } rule(); if (robot) return;
+    // first the picture answers, then come the sound and the full screen, which take a slow phone a third of a second: browsers allow both for some seconds after a tap. Only Apple's want the sound to begin inside it
+    if (apple) loud(); after(function () { if (!apple) loud(); try { blow(T.ac); } catch (e) { /* no sound here */ } if (phone && turns) wide(); });
   }
+  var apple = /^Apple/.test(navigator.vendor || '');
+  function loud() { sound(); try { T.ac.resume().catch(function () { /* nothing to play it with just now */ }); } catch (e) { /* no sound here */ } }
+  /** Once the next picture has been shown, or a moment later where none is. */
+  function after(f) { var c = new MessageChannel(), t = setTimeout(go, 150), done = false; function go() { if (done) return; done = true; clearTimeout(t); f(); } c.port1.onmessage = go; requestAnimationFrame(function () { c.port2.postMessage(0); }); }
   /** Takes a tenth of a second on some machines: so with the mouse already when the button goes down. */
+  /* made ahead, silent, while the title is looked at: making it takes a slow phone a third of a second */ if (standing && !robot && !apple && window.requestIdleCallback) requestIdleCallback(function () { if (standing) sound(); }, { timeout: 2500 });
   function sound() { var C = window.AudioContext || window.webkitAudioContext; try { T.ac = T.ac || new C({ latencyHint: 'interactive' }); } catch (e) { /* no sound here */ } }
   /** The wind of the dive, until the flight has its own (air.ts); as loud as the player likes it. */
   function blow(ac) {
@@ -134,7 +141,7 @@
       var c = D.createElement('i'), q = c.style, l = []; for (var n = 0; n < 9; n++) { var a = rnd() * 6.283, d = Math.sqrt(rnd()), y = 50 + Math.sin(a) * d * 17, r = 11 + (1 - d) * 9 * rnd(), up = y < 50, t = k % 2 ? up ? '222,222,217' : '184,193,196' : up ? '255,250,238' : '238,227,209'; l.push('radial-gradient(circle at ' + (50 + Math.cos(a) * d * 22).toFixed(1) + '% ' + y.toFixed(1) + '%,rgba(' + t + ',.5) 0,rgba(' + t + ',.36) ' + (r * .32).toFixed(1) + 'vmax,rgba(' + t + ',.13) ' + (r * .66).toFixed(1) + 'vmax,rgba(' + t + ',0) ' + r.toFixed(1) + 'vmax)'); }
       q.background = l.join(','); q.left = 58 + v[0] + '%'; q.top = 46 + v[1] + '%'; q.setProperty('--a', v[2] + 'vmax'); q.setProperty('--b', v[3] * .8 + 'vmax'); q.animationDelay = .1 + k * .16 + 's'; box.appendChild(c); });
   }
-  paint(); if (!calm) heaps(); var soon = 0; addEventListener('resize', function () { clearTimeout(soon); if (standing) soon = setTimeout(function () { if (standing) paint(); }, 120); });
+  paint(); if (!calm) heaps(); var soon = 0; addEventListener('resize', function () { clearTimeout(soon); if (standing && !T.pressed) soon = setTimeout(function () { if (standing && !T.pressed) paint(); }, 120); /* in the dive nobody sees it any more */ });
   var at = 0; T.progress = function (p) { if (p > at) { at = p; sun.style.transform = 'translateY(' + -34 * p + 'vh)'; } };
   T.leave = function (quick) { standing = false; rule(); if (quick) { el.style.transition = 'opacity .5s'; el.style.opacity = 0; } el.classList.add('go'); setTimeout(function () { el.remove(); }, quick ? 600 : 1300); };
   if (robot) press(); rule(); requestAnimationFrame(function () { T.progress(.12); });

@@ -6,7 +6,7 @@ from shapely.geometry import box, Polygon, LineString
 from shapely.ops import unary_union, linemerge
 from common import *
 from s1_read import osm, dem
-import s2_streets as S
+import s2_streets as S, s2_kerbs
 # Classes, painted in this order: the first that covers a spot has it.
 CLASSES = ['road', 'walk', 'yard', 'grass', 'path', 'sand', 'wood', 'pitch', 'plaza', 'service', 'water']
 ORDER = ['road', 'water', 'path', 'walk', 'pitch', 'sand', 'service', 'plaza', 'wood', 'grass', 'yard']
@@ -44,7 +44,7 @@ def make_covers():
     c['wood'] += groves(unary_union(c['grass']), unary_union(c['wood']))
     # streets closed to cars run through parks: a path on both sides instead of a pavement
     shut = [(LineString(e['p']), max(e['wl'], e['wr'])) for e in S.graph()[1] if e['half'] and e['c'] == 12]; c['path'] += [l.buffer(w + 2.4, quad_segs=3) for l, w in shut]
-    c['yard'] = par; band = road.buffer(3.2, quad_segs=3).difference(road).difference(unary_union([l.buffer(w + 3.6, cap_style='flat') for l, w in shut])); c['walk'] = [band]
+    c['yard'] = s2_kerbs.lots_moved(par, pickle.load(open(os.path.join(STAGE, 'drift.pkl'), 'rb'))); band = road.buffer(3.2, quad_segs=3).difference(road).difference(unary_union([l.buffer(w + 3.6, cap_style='flat') for l, w in shut])); c['walk'] = [band]
     if fort: f = unary_union(fort); c = {k: v if k in ('road', 'water') else [g.difference(f) if g.intersects(f) else g for g in v] for k, v in c.items()}; c['yard'] = [*c['yard'], *(Polygon(p.exterior) for p in fort)]      # no path runs under the walls of Fort Point
     piers = unary_union([g for g in c['plaza']]); c['water'] = [g for g in c['water']]
     whole = unary_union([land, piers, road]); return {'whole': whole, 'road': road, **{k: [g for g in v if not g.is_empty] for k, v in c.items() if k != 'road'}}

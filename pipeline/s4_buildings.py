@@ -9,6 +9,19 @@ from s1_read import osm, dem, H_at
 import s2_streets as S
 from s3_ground import PAVED
 HIGH = [(3279.5, -2510, 204), (3291, -2511.5, 204), (3261.5, -2507, 204), (3250, -2505.5, 204), (3271, -2504.5, 196), (3270, -2512.5, 196), (3271, -2508.5, 196), (3272, -2501.5, 162), (3269.5, -2516, 162)]      # 345 California Street: the map gives every part the height of the tower's shoulder
+# Buildings whose yard or sheds pulled the middle height down, or which trees hid: latitude, longitude, metres over the middle of the ground around it, floors. The height is the survey's in the six metres behind the street wall (docs/heights.md).
+LOW = [ # the floors were counted on an open picture (pipeline/seen)
+    (37.795415, -122.424233, 11.6, 4), (37.795457, -122.427830, 16, 5), (37.795514, -122.427652, 16, 5), (37.796338, -122.421110, 12.4, 4), (37.758072, -122.418667, 8.2, 2),
+    (37.750196, -122.420768, 7.4, 2), (37.764660, -122.423093, 7.4, 2), (37.781640, -122.394534, 7.4, 2), (37.780782, -122.403163, 6.5, 2), (37.777617, -122.407214, 6.3, 2),
+    (37.774289, -122.411409, 7.2, 2), (37.778739, -122.408868, 5.8, 2), (37.777373, -122.410596, 6, 2), (37.775806, -122.412585, 6.3, 2), (37.781884, -122.398663, 6, 2),
+    (37.779007, -122.402506, 6.4, 2), (37.777810, -122.403812, 6.2, 2), (37.777762, -122.403999, 6.4, 2),
+    # both tax rolls say these floors, and the survey behind the street wall agrees
+    (37.772347, -122.416792, 6, 2), (37.769871, -122.449734, 11.9, 3), (37.763809, -122.464719, 10.9, 3), (37.774240, -122.412673, 7.7, 2), (37.765987, -122.417201, 10.3, 3),
+    (37.780002, -122.426409, 9.3, 3), (37.755760, -122.425901, 9.6, 3), (37.791541, -122.400207, 38, 11), (37.756306, -122.415260, 7.6, 2), (37.768874, -122.429453, 10.9, 3),
+    (37.794694, -122.437644, 10.8, 4), (37.751547, -122.440009, 11.7, 4), (37.757183, -122.451303, 10.1, 3), (37.761819, -122.393269, 9.5, 3), (37.750166, -122.411015, 6.7, 2),
+    (37.744636, -122.470657, 8.2, 3), (37.744420, -122.425084, 9.5, 3), (37.742934, -122.429488, 7.1, 2), (37.800259, -122.436460, 8.2, 2), (37.804078, -122.446565, 9.2, 3),
+    (37.726924, -122.427448, 6.8, 3), (37.721810, -122.428016, 8.8, 3), (37.762486, -122.507445, 6.9, 2), (37.715177, -122.459876, 7.5, 2), (37.779816, -122.405345, 7.2, 2),
+    (37.776130, -122.413117, 6.6, 2), (37.762189, -122.406905, 6.9, 2)]
 KINDS = ['victorian','stucco','box','modern_res','old_office','tower','shop','industrial','civic','shed','roof']
 TRADES = ['', 'cafe', 'restaurant', 'bar', 'grocery', 'clothes', 'beauty', 'laundry', 'bakery', 'bank', 'books', 'general', 'pharmacy', 'hotel', 'bike', 'flowers']
 def trade(t):
@@ -173,6 +186,7 @@ def make():
     fin = {}; done = [(fnum(r.get('number_of_proposed_stories')), r['completed_date'][:10], Point(*project(*r['location']['coordinates']))) for r in json.load(gzip.open(os.path.join(RAW, 'heights_finished.json.gz'))) if r.get('location')]
     for a, b in zip(*tree.query_nearest([p for *_, p in done], max_distance=15, all_matches=False)):      # the city's point may lie beside the outline: that counts where the survey saw an empty site
         if done[a][0] > 2 and geo[b].area > 60 and (done[a][2].distance(geo[b]) < 4 or done[a][0] > 3 and geo[b].area > 300 and seen['hit'][b] > .2 and not seen['hi'][b] > 4): fin[b] = max(fin.get(b, (0, '')), done[a][:2])
+    low = {i: LOW[k][2:] for k, i in zip(*tree.query([Point(*project(q[1], q[0])) for q in LOW], 'within')) if not B[i][3]}; print('heights by place', len(low), 'of', len(LOW))
     stat = collections.Counter(); town = shapely.contains_xy(DOWNTOWN, cx[:, 0], cx[:, 1])
     for i, (g, t, own, ispart) in enumerate(B):
         k = lot.get(i); blk = par[k][0] if k is not None else ''; zone = par[k][2] if k is not None else ''; a = ass.get(blk, {}); luck = lambda: np.random.default_rng(i).random()
@@ -181,7 +195,9 @@ def make():
         # the same dice for the same house as before the surveys were read, so that nothing changes its looks without a reason
         a0 = ass23.get(blk, {}); g0 = was[i] if i < first else g
         if i < first: dice = []; k0 = kind_of(t, a0, zone, h0[i], built(a0), g0.area, lambda: dice.append(rng.random()) or dice[0]); luck = (lambda: dice[0]) if dice else luck
-        high = ispart and abs(h0[i] - 84.7) < .5; h, src = (h0[i], 'landmark') if high else height(t, g.area, h0[i], lv, {k: v[i] for k, v in seen.items()}, born[own], kept[i], fin.get(i), max((h0[k] for k in kin[own] if k != i), default=0) if ispart else None); stat[src] += 1; h = min(max(h, 2.4), 330)
+        high = ispart and abs(h0[i] - 84.7) < .5; h, src = (h0[i], 'landmark') if high else height(t, g.area, h0[i], lv, {k: v[i] for k, v in seen.items()}, born[own], kept[i], fin.get(i), max((h0[k] for k in kin[own] if k != i), default=0) if ispart else None)
+        if i in low: (h, lv), src = low[i], 'front'
+        stat[src] += 1; h = min(max(h, 2.4), 330)
         if h > max(1.5 * h0[i], h0[i] + 6) and 0 < y < 2008 and sv[i] > 2.2 and not ispart and not lv * 3 > .6 * h: y = 2015      # the roll still tells of the house that stood here before
         if lv and not 2.4 < h / lv < 6.5 and src in ('2025', '2023'): lv = round(h / 3.4)
         kind = kind_of(t, a, zone, h, y, g0.area, luck)

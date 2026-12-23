@@ -1,0 +1,12 @@
+/* the next turn: an arrow and two lines, in the middle of the upper edge, with no box round them */
+.g { position: absolute; left: 50%; top: calc(var(--t) + 4px); display: flex; align-items: center; gap: 14px; max-width: 46vw; text-shadow: 0 1px 10px rgba(16, 30, 33, .65), 0 0 3px rgba(16, 30, 33, .45); opacity: 0; transform: translate(-50%, -8px); transition: opacity .4s, transform .5s cubic-bezier(.2, .9, .25, 1); }
+.g.on { opacity: 1; transform: translate(-50%, 0); }
+.g i { flex: none; width: 50px; height: 50px; transition: transform .15s linear; }
+.g svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: #c3ea3a; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 4px rgba(16, 30, 33, .6)) drop-shadow(0 0 1px rgba(16, 30, 33, .6)); }
+.g p { margin: 0; min-width: 0; font-feature-settings: 'tnum'; }
+.g span { display: block; font-size: 30px; line-height: 1; font-weight: 750; letter-spacing: -.015em; white-space: nowrap; }
+.g b { display: block; margin-top: 4px; font-size: 17px; line-height: 1.2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g a { color: inherit; font: inherit; font-weight: 650; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; pointer-events: none; } .j.ride .g.on a { pointer-events: auto; }
+.j.guided.touch .j-where { display: none; }
+@media (max-width: 760px), (max-height: 480px) { .g { gap: 11px; } .g i { width: 42px; height: 42px; } .g span { font-size: 25px; } .g b { font-size: 15px; margin-top: 2px; } .j.guided .j-where { display: none; } }
+@media (max-width: 760px) and (max-aspect-ratio: 1/1) { .g { top: calc(var(--t) + 126px); max-width: calc(100vw - 2 * var(--l)); } }

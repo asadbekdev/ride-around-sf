@@ -2,6 +2,7 @@
 Draws building kinds victorian, stucco, box, modern_res and shed: about 158,000 buildings, all from their real footprint, height, year and pavement.
 - `plan.ts`: footprint to fronts. Straightens each street wall, reads bays and door recesses out of the survey outline, finds the pavement height and how the floors divide the height.
 - `house.ts`: decides, draws nothing. Style by year (Italianate, Stick, Queen Anne, Edwardian, Sunset, Marina, Moderne, 50s box, modern, shed), colours, window kinds, what each strip of a front carries (`Col`) and the openings on the ground (`Gap`). `KNOWN`: Postcard Row's own colours, only seen if `landmarks` does not draw it.
+- What is known of a real house (`blocks/seen.ts`, format in docs/blocks.md) goes over all that: `set()` takes wall, trim, frames, base, cornice, tiled edge and iron stairs from it, `asSeen()` the bays and windows of a front, `wear()` the colours of a side that was seen in another coat. `set()` answers false for a building that has moved to `blocks` (brick and tall flats), so always ask it, not `b.kind`.
 - `draw.ts`: draws a decided house, `full` (windows with reveals and casings, bays, cornices with brackets, stairs, porches, garages, balconies, fire escapes, gables, corner towers, roof things) or simple (bays, cornice, painted-on windows).
 - `emit.ts`: the mesh writer. 28 bytes a vertex: position, normal + shade, colour, `info` (surface, two numbers, seed), uv.
 - `paint.ts`: the palettes (body, trim, accent, sash). Change colours here; the order goes from quiet to bold, quiet districts only use the first 60 %.
@@ -15,4 +16,4 @@ Panes by day: a fifth of the mirrored street even seen head-on (`back`), a littl
 Shops: where `trade > 0`, street walls stay flat and empty up to `min(4.2, h / 2)` above the highest pavement in front.
 Numbers: build 3-7 ms at lod 0 and 1-2 ms at lod 1 on a quiet machine; 68-249k triangles a tile at lod 0, 11-32k at lod 1; 0.2-0.8 ms of GPU a frame; 0.8 MB of downloads; up to 14 MB of vertices for the densest tile.
 Tuning: frontage choices are the `R(n) < p` odds in `divide()`; how dirty walls are is in the "weather" lines of `material.ts`; relief per surface is `LOOK`.
-Missing: real colours of single houses (only where OpenStreetMap has one), garden fences and walls, stairs that turn, wires and house numbers, roof decks.
+Missing: real colours of most single houses (OpenStreetMap and `pipeline/seen/` have some), garden fences and walls, stairs that turn, wires and house numbers, roof decks.

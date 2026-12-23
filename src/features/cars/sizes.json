@@ -13,4 +13,6 @@
 {"id":"fit","len":4.11,"wide":1.7,"high":1.401,"front":1.2053,"rear":-1.2858,"track":0.73,"r":0.3109},
 {"id":"bus","len":10.94,"wide":2.56,"high":3.256,"front":3.35,"rear":-3.267,"track":1.1,"r":0.4756},
 {"id":"robo","len":4.7,"wide":1.9,"high":2.018,"front":1.503,"rear":-1.491,"track":0.8,"r":0.385},
-{"id":"coach","len":12.92,"wide":2.59,"high":3.605,"front":4.45,"rear":-2.85,"track":1.14,"r":0.51}]
+{"id":"coach","len":12.92,"wide":2.59,"high":3.605,"front":4.45,"rear":-2.85,"track":1.14,"r":0.51},
+{"id":"cyber","len":4.45,"wide":1.755,"high":1.406,"front":1.456,"rear":-1.262,"track":0.68,"r":0.3575},
+{"id":"zoox","len":3.63,"wide":1.8,"high":1.954,"front":1.394,"rear":-1.394,"track":0.81,"r":0.386}]

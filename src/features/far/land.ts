@@ -13,13 +13,13 @@ function scrub(n = 512) {
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 export interface Land { mesh: THREE.Mesh; /** A square is cut in four when it lies nearer than so many times half its side. */ fine: any; cells(n: 1 | 2): void; frame(cam: THREE.PerspectiveCamera, unseen?: Unseen): void; height(x: number, z: number): number; h: THREE.DataArrayTexture; nor: THREE.DataArrayTexture; nodes: number }
-export function land(hills: Packed, city: THREE.Texture, bay: THREE.Texture, shore: THREE.Texture, mask: Mask, night?: any): Land {
+export async function land(hills: Packed, city: THREE.Texture, bay: THREE.Texture, shore: THREE.Texture, mask: Mask, night: any, rest: () => Promise<void>): Promise<Land> {
   const { q, dq } = hills.meta, H: Float32Array[] = [], half = new Uint16Array(N * N * 3), nd = new Uint8Array(N * N * 4 * 3);
   for (let l = 0; l < 3; l++) {
     const a = hills.a[`h${l}`] as Int16Array, d = hills.a[`d${l}`] as Int8Array, h = new Float32Array(N * N), lo = -80, tab = new Uint16Array(16000); for (let k = 0; k < tab.length; k++) tab[k] = THREE.DataUtils.toHalfFloat((k + lo) / q[l]); const s = LAYERS[l][1], o = l * N * N;
-    for (let r = 0, k = 0; r < N; r++) { let v = 0, e = 0; for (let c = 0; c < N; c++, k++) { v += a[k]; e += d[k]; h[k] = v / q[l]; half[o + k] = tab[v - lo]; nd[(o + k) * 4 + 2] = Math.max(0, Math.min(255, e * 2 + 128)); } }
+    for (let r = 0, k = 0; r < N; r++) { let v = 0, e = 0; for (let c = 0; c < N; c++, k++) { v += a[k]; e += d[k]; h[k] = v / q[l]; half[o + k] = tab[v - lo]; nd[(o + k) * 4 + 2] = Math.max(0, Math.min(255, e * 2 + 128)); } } await rest();
     for (let r = 0, k = 0; r < N; r++) for (let c = 0; c < N; c++, k++) { const x = (h[k + (c < N - 1 ? 1 : 0)] - h[k - (c ? 1 : 0)]) / (2 * s), z = (h[k + (r < N - 1 ? N : 0)] - h[k - (r ? N : 0)]) / (2 * s), m = 1 / Math.sqrt(1 + x * x + z * z), p = (o + k) * 4; nd[p] = 127.5 - x * m * 127.5; nd[p + 1] = 127.5 - z * m * 127.5; nd[p + 3] = 255; }
-    H.push(h);
+    H.push(h); await rest();
   }
   const ht = new THREE.DataArrayTexture(half, N, N, 3); ht.format = THREE.RedFormat; ht.type = THREE.HalfFloatType; const nt = new THREE.DataArrayTexture(nd, N, N, 3); nt.format = THREE.RGBAFormat; nt.type = THREE.UnsignedByteType; for (const t of [ht, nt]) { t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.userData.still = true; t.needsUpdate = true; }
   const height = (x: number, z: number) => { const m = Math.max(Math.abs(x), Math.abs(z)), l = m < 8190 ? 0 : m < 16380 ? 1 : 2, [a, s] = LAYERS[l], u = Math.min(N - 1.01, Math.max(0, (x + a) / s)), v = Math.min(N - 1.01, Math.max(0, (z + a) / s)), c = u | 0, r = v | 0, f = u - c, g = v - r, k = r * N + c, h = H[l]; return (h[k] * (1 - f) + h[k + 1] * f) * (1 - g) + (h[k + N] * (1 - f) + h[k + N + 1] * f) * g; };

@@ -1,12 +1,12 @@
 /** The player off the scooter: walks, runs, jumps, looks all round. No drawing in here, like ride.ts. See docs/walk.md.
  *  While `on`, ctx.ride.x/y/z/yaw/speed follow the walker (so streets load, cars stop and stories are told as ever); where the scooter stands is in `scooter`. */
-import type { Ctx } from './types'; import { GRASS, PATH, PLAZA, SAND, WALK, WATER, WOOD } from './tile';
+import type { Ctx } from './types'; import type { Getin } from '../features/people/getin'; import { GRASS, PATH, PLAZA, SAND, WALK, WATER, WOOD } from './tile';
 export interface Spot { x: number; y: number; z: number; yaw: number }
 export type Gait = 'stand' | 'walk' | 'run' | 'jump' | 'fall' | 'land';
 /** Metres a second; how fast the speed changes: starting, stopping, in the air. */ export const WALKS = 1.5, RUNS = 5; const PUSH = 9, STOP = 13, AIR = 3;
 /** Pull and take-off speed: .55 m high, .6 s in the air. */ const G = 12, UP = Math.sqrt(2 * G * .55);
 /** Half the width of the body; the highest step it climbs; the deepest drop it takes (no deeper than a jump gets it back up); the steepest land up and down. */ const R = .25, STEP = .45, DROP = .9, STEEP = 1.1, SHEER = 1.3;
-/** Seconds for stepping off and on; seconds of being wedged before he helps himself. */ const T = .7, WEDGED = 2; /** 6 mph. */ const SLOW = 2.7;
+/** Seconds for stepping off and on; seconds of being wedged before he helps himself. */ const T = .7, WEDGED = 1.2; /** 6 mph. */ const SLOW = 2.7; /** Seconds of pushing straight against a car or a wall before he goes round it; how far he looks for its end. */ const LEAN = { car: .3, wall: .7 }, ROUND = { car: 3.4, wall: 7 };
 const { abs, atan2, ceil, cos, hypot, max, min, sin, sign, PI } = Math, clamp = (v: number, a: number, b: number) => min(max(v, a), b), wrap = (a: number) => atan2(sin(a), cos(a)), smooth = (k: number) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 /** Length of a step at a speed: 74 cm strolling, 1.7 m at a run. */ const pace = (v: number) => v < 1.8 ? .42 + .215 * v : .807 + (v - 1.8) * .28;
 /** Sent again and again, never new ones. */ const FALL = { x: 0, z: 0, cls: 0, run: false, left: false }, LANDED = { hard: 0 };
@@ -20,10 +20,10 @@ export class Foot {
   /** The scooter left behind, on its stand; while one steps on, the one that is being taken (it may be wheeled out a little). Null: it is under the rider, at ctx.ride. */ scooter: Spot | null = null;
   /** The scooter one could take now (own or a parked shared one, standing or lying), or null. features/rider writes it. */ near: (Spot & { own: boolean; lying: boolean }) | null = null;
   /** What goes by itself just now: braking before stepping off, stepping off, walking up to a scooter, stepping onto it, or finding a way out. */ act: '' | 'brake' | 'off' | 'to' | 'up' | 'out' | 'cab' = '';
-  /** Act 'cab' (features/cab): somebody else leads him, step by step, to the door of a car; seated: he sits in it and is not to be seen, and the car carries him. */ led: ((dt: number) => void) | null = null; seated = false; /** How much of him is still to be seen while he slips into the seat, 1 .. 0. */ fade = 1;
+  /** Act 'cab' (features/cab): somebody else leads him, step by step, to the door of a car; seated: he sits in it, and the car carries him. */ led: ((dt: number) => void) | null = null; seated = false; /** His whole body on the way into the seat, in it, and out again (features/people/getin.ts): it says where he is, not x, y, z. */ body: Getin | null = null;
   /** Seconds without getting anywhere, and what is in the way: 'wall', 'car', 'person', 'water', 'step', 'steep' .. or ''. */ stuck = 0; blocked = ''; /** Somebody has put the player down elsewhere: no soft blend of the camera. eyes.ts takes it back. */ cut = false;
   private vx = 0; private vz = 0; private turn = 0; /** Seconds in this act. */ private at = 0; private a: Spot = { x: 0, y: 0, z: 0, yaw: 0 }; private b: Spot = { x: 0, y: 0, z: 0, yaw: 0 }; private own = true; private roll = 0; private mine = false;
-  /** Height of the ground under him, and of that he last stood on; in the air; the jump key was down; seconds since it went down, since the ground was left. */ private gy = 0; private hi = 0; private up = false; private held = false; private asked = 9; private off = 0; private tick = 0; private side = 0; private apart = 9; /** Where he was when he last got on. */ private ax = 0; private az = 0; /** The same for a small pocket: seconds within 1.1 m of a spot. */ private bx = 0; private bz = 0; private long = 0; private goal = { yaw: 0, far: 0, ghost: false };
+  /** Height of the ground under him, and of that he last stood on; in the air; the jump key was down; seconds since it went down, since the ground was left. */ private gy = 0; private hi = 0; private up = false; private held = false; private asked = 9; private off = 0; private tick = 0; private side = 0; private apart = 9; /** Where he was when he last got on. */ private ax = 0; private az = 0; /** The same for a small pocket: seconds within 1.1 m of a spot. */ private bx = 0; private bz = 0; private long = 0; /** Seconds of pushing against a car or a wall; to which side he goes round it, 0: nowhere. */ private lean = 0; private past = 0; private pace = .8; /** Seconds since something other than a wall was in the way: a table, a pole, a car. */ private thing = 9; private goal = { yaw: 0, far: 0, ghost: false, /** Only round something: if that fails, he stays where he is. */ easy: false }; /** How often he has looked for a way out of this place. */ private asks = 0;
   constructor(protected ctx: Ctx) {}
   // ---- off the scooter and onto one
   /** Step off; false where it is not possible (no room, already on foot). Too fast: brakes first, then steps off by itself. */
@@ -43,13 +43,13 @@ export class Foot {
   }
   /** The walk is over: somebody has put the player onto a scooter (ride.put). */
   end() {
-    if (this.mine) return; this.cut = true; if (!this.on && !this.act && !this.mix) return; const was = this.on && this.act !== 'up'; this.on = this.up = this.seated = false; this.act = ''; this.mix = 0; this.scooter = null; this.led = null; this.vx = this.vz = this.vy = this.speed = this.stuck = this.turn = 0; this.set('stand'); this.ctx.input.rest = false; if (was) this.ctx.emit('foot', { on: false });
+    if (this.mine) return; this.cut = true; if (!this.on && !this.act && !this.mix) return; const was = this.on && this.act !== 'up'; this.on = this.up = this.seated = false; this.act = ''; this.mix = 0; this.scooter = null; this.led = null; this.body = null; this.vx = this.vz = this.vy = this.speed = this.stuck = this.turn = 0; this.set('stand'); this.ctx.input.rest = false; if (was) this.ctx.emit('foot', { on: false });
   }
   /** One step of the clock. True while the player is on foot and the scooter has nothing to do. */
   step(dt: number): boolean {
     const r = this.ctx.ride; if (!this.on) { if (this.act === 'brake') { this.at += dt; if (abs(r.speed) < SLOW || this.at > 6) { if (!this.down()) { if (abs(r.speed) > .1 && this.at < 6) { this.act = 'brake'; this.ctx.input.rest = true; } else this.ctx.emit('noroom'); } } } if (this.mix > 0 && !this.on) { this.mix = max(0, this.mix - dt / T); this.x = r.x; this.y = r.y; this.z = r.z; this.yaw = r.yaw; this.speed = 0; } return this.on; }
     if (this.act === 'cab' && this.seated) return true; this.at += dt; this.t += dt; const x = this.x, z = this.z; if (this.act === 'cab') this.led?.(dt); else if (this.act === 'off') this.stepOff(dt); else if (this.act === 'up') this.stepOn(); else if (this.act === 'to') this.reach(dt); else if (this.act === 'out') this.leaveHole(dt); else this.walk(dt, this.ctx.input.walk());
-    const far = hypot(this.x - x, this.z - z); if (far < 1) this.stride(far, dt); if (!this.on || this.act === 'up') return true; r.x = this.x; r.y = this.y; r.z = this.z; r.yaw = this.yaw; r.speed = this.speed; r.cls = this.cls; r.deck = this.deck; r.grade = this.grade; r.pitch = r.lean = r.bounce = r.bump = 0; return true;
+    const far = hypot(this.x - x, this.z - z); if (this.body) this.speed = 0; else if (far < 1) this.stride(far, dt); if (!this.on || this.act === 'up') return true; r.x = this.x; r.y = this.y; r.z = this.z; r.yaw = this.yaw; r.speed = this.speed; r.cls = this.cls; r.deck = this.deck; r.grade = this.grade; r.pitch = r.lean = r.bounce = r.bump = 0; return true;
   }
   private stepOff(dt: number) {
     const S = this.scooter!, k = this.at / .45, W = this.ctx.world; this.mix = min(1, this.at / T); if (this.roll) { const d = this.roll * dt, x = S.x + sin(S.yaw) * d, z = S.z - cos(S.yaw) * d, w = .55 * sign(d), g = W.ground(x, z, S.y); if (W.collide(x + sin(S.yaw) * w, z - cos(S.yaw) * w, .2, S.y).hit || g.cls === WATER && !g.deck || abs(g.y - S.y) > .3) this.roll = 0; else { S.x = x; S.z = z; S.y = g.y; this.roll = sign(d) * max(0, abs(this.roll) - 7 * dt); } }
@@ -88,7 +88,11 @@ export class Foot {
   toward(dt: number, x: number, z: number, v: number) { const dx = x - this.x, dz = z - this.z, d = hypot(dx, dz) || 1e-6; this.steer(dt, dx / d, dz / d, min(v, .4 + d * 3)); return hypot(x - this.x, z - this.z); }
   /** Stands still and turns, for whoever leads him. */
   turnTo(dt: number, yaw: number) { this.steer(dt, 0, 0, 0); this.yaw = wrap(this.yaw + wrap(yaw - this.yaw) * min(1, dt * 7)); }
-  sit() { this.seated = true; this.fade = 1; this.vx = this.vz = this.vy = this.speed = this.turn = 0; this.up = false; this.set('stand'); }
+  sit() { this.seated = true; this.vx = this.vz = this.vy = this.speed = this.turn = 0; this.up = false; this.set('stand'); }
+  /** Is there room for him beside a car, to get out? */
+  fits(x: number, z: number, y: number) { return this.clear(x, z, y, 1.2); }
+  /** Somebody else says where he is; x, z of his hips, the ground under them. */
+  borne(x: number, z: number, yaw: number) { const g = this.ctx.world.ground(x, z, this.y + .6); this.x = x; this.z = z; this.y = this.gy = this.hi = g.y; this.cls = g.cls; this.deck = g.deck; this.yaw = wrap(yaw); this.vx = this.vz = this.vy = this.turn = 0; }
   /** Gets out: the first of these places where one can stand; else the nearest pavement. */
   rise(places: { x: number; z: number }[], y: number, yaw: number) {
     this.led = null; this.act = ''; this.seated = false; for (const p of places) { if (!this.clear(p.x, p.z, y, 1.2)) continue; const g = this.ctx.world.ground(p.x, p.z, y); this.place(p.x, g.y, p.z, yaw, g.cls, g.deck); return; } const q = places[0]; this.place(q.x, y, q.z, yaw); this.rescue(true); this.yaw = wrap(yaw);
@@ -107,20 +111,28 @@ export class Foot {
     // hills, sand and water make it slower
     const g = this.grade, wet = this.cls === WATER, soft = wet ? .55 : this.cls === SAND ? .74 : this.cls === GRASS || this.cls === WOOD ? .93 : 1; v *= soft * (g > 0 ? 1 / (1 + 2 * g) : g < -.12 ? 1 / (1 - (g + .12)) : 1); if (this.gait === 'land') v *= .55;
     const tx = ux * v, tz = uz * v, dx = tx - this.vx, dz = tz - this.vz, d = hypot(dx, dz), most = min((this.up ? AIR : v > 0 && (tx * this.vx + tz * this.vz) >= 0 ? PUSH : STOP) * dt, this.up && !v ? 0 : d * min(1, 14 * dt)); if (d > 1e-5) { this.vx += dx / d * most; this.vz += dz / d * most; }
-    const px = this.x, pz = this.z; let nx = px + this.vx * dt, nz = pz + this.vz * dt; this.blocked = ''; this.apart += dt; const o = this.scooter; if (o && this.act === '') { const f = clamp((nx - o.x) * sin(o.yaw) - (nz - o.z) * cos(o.yaw), -.45, .45), ex = nx - o.x - sin(o.yaw) * f, ez = nz - o.z + cos(o.yaw) * f, e = hypot(ex, ez); if (e < .34 && e > 1e-4) { const p = min(.34 - e, 1.1 * dt); nx += ex / e * p; nz += ez / e * p; } }      // one can step over the scooter, but not run through it
+    const px = this.x, pz = this.z; let nx = px + this.vx * dt, nz = pz + this.vz * dt; this.blocked = ''; this.apart += dt; this.thing += dt; const o = this.scooter; if (o && this.act === '') { const f = clamp((nx - o.x) * sin(o.yaw) - (nz - o.z) * cos(o.yaw), -.45, .45), ex = nx - o.x - sin(o.yaw) * f, ez = nz - o.z + cos(o.yaw) * f, e = hypot(ex, ez); if (e < .34 && e > 1e-4) { const p = min(.34 - e, 1.1 * dt); nx += ex / e * p; nz += ez / e * p; } }      // one can step over the scooter, but not run through it
     const q = W.collide(nx, nz, R, this.y); if (q.hit) {
-      const into = this.vx * q.nx + this.vz * q.nz; this.blocked = q.hit.kind; if (into < 0) { this.vx -= q.nx * into; this.vz -= q.nz * into; } nx = q.x; nz = q.z;
-      if (v && q.hit.r < .75 && q.hit.kind !== 'wall' && q.hit.kind !== 'car' && ux * q.nx + uz * q.nz < -.35) { const lat = ux * -q.nz + uz * q.nx; if (this.apart > .4) this.side = sign(lat) || 1; const a = .6 * v, h = this.vx * -q.nz + this.vz * q.nx; if (h * this.side < a) { this.vx += -q.nz * (this.side * a - h) * min(1, dt * 12); this.vz += q.nx * (this.side * a - h) * min(1, dt * 12); } } this.apart = 0;      // round things: a step to the side, and past
+      const into = this.vx * q.nx + this.vz * q.nz; this.blocked = q.hit.kind; if (q.hit.kind !== 'wall') this.thing = 0; if (into < 0) { this.vx -= q.nx * into; this.vz -= q.nz * into; } nx = q.x; nz = q.z;
+      if (v && q.hit.r < .75 && q.hit.kind !== 'wall' && q.hit.kind !== 'car' && ux * q.nx + uz * q.nz < -.35) { const lat = ux * -q.nz + uz * q.nx; if (this.apart > .4) this.side = sign(lat) || 1; const a = .6 * v, h = this.vx * -q.nz + this.vz * q.nx; if (h * this.side < a) { this.vx += -q.nz * (this.side * a - h) * min(1, dt * 12); this.vz += q.nx * (this.side * a - h) * min(1, dt * 12); } }      // round things: a step to the side, and past
+      else if (v && (q.hit.kind === 'car' || q.hit.kind === 'wall') && this.act === '') this.round(dt, ux, uz, v, q.nx, q.nz, q.hit.kind); this.apart = 0;
       // pushed by something that moves: gently, and never into a house
       const ox = nx - px, oz = nz - pz, l = hypot(ox, oz), far = (hypot(this.vx, this.vz) + 2.4) * dt; if (l > far) { nx = px + ox / l * far; nz = pz + oz / l * far; } if (!this.deck && W.inside(nx, nz) && !W.inside(px, pz)) { nx = px; nz = pz; this.vx = this.vz = 0; }
     }
+    if (this.apart > .5 || !v) this.lean = this.past = 0;
     // the shore, high steps, cliffs are walls too: one slides along them
     let y = 0, cls = 0, deck = false; const look = (x: number, z: number) => { const e = this.no(x, z); y = this.ny; cls = this.nc; deck = this.nd; return e; }; const why = nx === px && nz === pz ? '' : look(nx, nz);
     if (why) { this.blocked = why; let ex = 0, ez = 0; for (let k = 0; k < 12; k++) { const a = k * PI / 6, u = sin(a), w = cos(a); if (this.no(px + u * .4, pz + w * .4)) { ex -= u; ez -= w; } } const l = hypot(ex, ez); let go = false; if (l > .1) { ex /= l; ez /= l; const mx = nx - px, mz = nz - pz, into = min(0, mx * ex + mz * ez); nx = px + mx - ex * into + ex * .001; nz = pz + mz - ez * into + ez * .001; const h = min(0, this.vx * ex + this.vz * ez); this.vx -= ex * h; this.vz -= ez * h; go = !look(nx, nz) && !W.collide(nx, nz, R - .02, this.y).hit; } if (!go) { nx = px; nz = pz; this.vx *= .5; this.vz *= .5; this.under(); y = this.gy; cls = this.cls; deck = this.deck; } } else if (nx === px && nz === pz) { y = this.gy; cls = this.cls; deck = this.deck; }
     this.x = nx; this.z = nz; const far = hypot(nx - px, nz - pz); if (far > 1e-4) { const t = deck ? clamp((y - this.gy) / far, -.4, .4) : (W.height(nx + (nx - px) / far * .5, nz + (nz - pz) / far * .5) - W.height(nx - (nx - px) / far * .5, nz - (nz - pz) / far * .5)); this.grade += (clamp(t, -1.5, 1.5) - this.grade) * min(1, far * (deck ? 1.2 : 5)); } this.cls = cls; this.deck = deck;
     this.height(dt, y); this.face(dt, tx, tz, v);
     if (hypot(this.x - this.ax, this.z - this.az) > .35) { this.ax = this.x; this.az = this.z; this.stuck = 0; } else if (v > .1) this.stuck += dt; else this.stuck = max(0, this.stuck - dt);
-    if (hypot(this.x - this.bx, this.z - this.bz) > 1.1) { this.bx = this.x; this.bz = this.z; this.long = 0; } else if (v > .1) this.long += dt;
+    if (hypot(this.x - this.bx, this.z - this.bz) > 1.1) { this.bx = this.x; this.bz = this.z; this.long = this.asks = 0; } else if (v > .1) this.long += dt;
+  }
+  /** Pushing straight against a car or a wall: after a moment he goes along it to where it ends, if that is near, else slowly to the side he leans to. n: the way it pushes him. */
+  private round(dt: number, ux: number, uz: number, v: number, nx: number, nz: number, kind: 'car' | 'wall') {
+    const into = -(ux * nx + uz * nz), tx = -nz, tz = nx, lat = ux * tx + uz * tz; if (into < .5) { this.lean = this.past = 0; return; } const was = this.lean; this.lean += dt; if (this.lean < LEAN[kind]) return;
+    if (was < LEAN[kind]) { const yaw = atan2(-nx, nz), least = abs(lat) > .2 ? sign(lat) : 1; this.past = 0; for (let d = .4; d <= ROUND[kind] && !this.past; d += .4) for (const s of [least, -least]) { const a = atan2(tx * s, -tz * s); if (this.way(this.x + nx * .06, this.z + nz * .06, a, d) >= d - .01 && this.way(this.x + nx * .06 + tx * s * d, this.z + nz * .06 + tz * s * d, yaw, 1.1) > 1) { this.past = s; this.pace = .8; break; } } if (!this.past && abs(lat) > .12) { this.past = sign(lat); this.pace = .5; } }
+    const w = this.pace * v, h = this.vx * tx + this.vz * tz; if (this.past && h * this.past < w) { const k = (this.past * w - h) * min(1, dt * 9); this.vx += tx * k; this.vz += tz * k; }
   }
   /** Soles on the ground, or through the air. */
   private height(dt: number, y: number) {
@@ -150,16 +162,16 @@ export class Foot {
   private way(x: number, z: number, yaw: number, far: number, from = this.y) { const W = this.ctx.world, s = sin(yaw), c = -cos(yaw); let y = W.ground(x, z, from).y; for (let d = .15; d <= far; d += .15) { const u = x + s * d, v = z + c * d, g = W.ground(u, v, y + .6); if (g.cls === WATER && !g.deck || abs(g.y - y) > STEP || !g.deck && abs(W.height(u, v) - W.height(u - s * .6, v - c * .6)) > STEEP * .6 * (g.cls <= WALK || g.cls === PATH || g.cls === WOOD ? 2 : 1) || W.collide(u, v, R - .01, y).hit) return d - .15; y = g.y; } return far; }
   /** Wants to go and does not get anywhere: is he only leaning against a wall, or is there no way out? */
   private help() {
-    const g = this.goal, w = this.wish(); this.stuck = WEDGED - 1; this.long = 3; let open = 0, best = -9; for (let k = 0; k < 16; k++) { const a = k * PI / 8, far = this.way(this.x, this.z, a, 1.2); if (far < .9) continue; open++; const p = cos(a - w); if (p > best) { best = p; g.yaw = a; } } if (open > 3 && !this.ctx.world.within(this.x, this.z, this.y)) return;
-    this.at = 0; if (open) { g.far = 1.3; g.ghost = false; this.act = 'out'; return; }
+    const g = this.goal, w = this.wish(); this.stuck = WEDGED - .8; this.long = 3; let open = 0, best = -9; for (let k = 0; k < 16; k++) { const a = k * PI / 8, far = this.way(this.x, this.z, a, 1.2); if (far < .9) continue; open++; const p = cos(a - w); if (p > best) { best = p; g.yaw = a; } } if (open > 3 && !this.ctx.world.within(this.x, this.z, this.y)) { if (this.thing < .4 && best > -.3) { this.at = 0; g.far = .9; g.ghost = false; g.easy = true; this.act = 'out'; } return; }      // a wall is only leant on; round a table he goes
+    this.at = 0; g.easy = false; this.asks++; if (open) { g.far = 1.3; g.ghost = false; this.act = 'out'; return; }
     // no gap wide enough: he squeezes through to the nearest open spot
     const W = this.ctx.world; for (const r of [.4, .7, 1, 1.4, 1.8, 2.3, 2.8]) for (let k = 0; k < 16; k++) { const a = w + (k % 2 ? 1 : -1) * ceil(k / 2) * PI / 8, x = this.x + sin(a) * r, z = this.z - cos(a) * r; let firm = true; for (const f of [.25, .5, .75]) { const u = this.x + sin(a) * r * f, v = this.z - cos(a) * r * f, q = W.ground(u, v, this.y); if (abs(q.y - this.y) > .9 || q.cls === WATER && !q.deck && !this.crack(u, v, this.y)) { firm = false; break; } } if (!firm || !this.clear(x, z, this.y, .8) || !W.within(this.x, this.z, this.y) && (W.within(this.x + sin(a) * r * .33, this.z - cos(a) * r * .33, this.y) || W.within(this.x + sin(a) * r * .66, this.z - cos(a) * r * .66, this.y))) continue; let n = 0; for (let q = 0; q < 8; q++) if (this.way(x, z, q * PI / 4, .9) > .7) n++; if (n < 3) continue; g.yaw = a; g.far = r; g.ghost = true; this.act = 'out'; return; }
-    this.rescue();
+    if (this.asks > 1) this.rescue();
   }
   private wish() { const w = this.ctx.input.walk(); return this.look.yaw + atan2(w.x, w.z); }
   private leaveHole(dt: number) {
     const g = this.goal, W = this.ctx.world, x = this.x, z = this.z; if (!g.ghost) this.steer(dt, sin(g.yaw), -cos(g.yaw), 1.3); else { const v = 1.2 * min(1, this.at * 5); this.x += sin(g.yaw) * v * dt; this.z -= cos(g.yaw) * v * dt; const q = W.ground(this.x, this.z, this.y); this.cls = q.cls; this.deck = q.deck; this.vx = sin(g.yaw) * v; this.vz = -cos(g.yaw) * v; this.height(dt, q.y); this.face(dt, this.vx, this.vz, v); }
-    g.far -= hypot(this.x - x, this.z - z); if (g.far <= 0) { this.act = ''; this.stuck = 0; this.ax = this.x; this.az = this.z; } else if (this.at > 3.5) { this.act = ''; this.rescue(); }
+    g.far -= hypot(this.x - x, this.z - z); if (g.far <= 0) { this.act = ''; this.stuck = 0; this.ax = this.x; this.az = this.z; } else if (this.at > (g.easy ? 1.2 : 3.5)) { this.act = ''; if (!g.easy) this.rescue(); }
   }
   /** Back onto the nearest pavement. */
   rescue(quiet = false) {
@@ -170,5 +182,5 @@ export class Foot {
   }
   /** Stands him somewhere else. */
   stand(x: number, y: number, z: number, yaw: number, cls = 0, deck = false, quiet = false) { this.place(x, y, z, yaw, cls, deck); if (!quiet) this.ctx.emit('rescue', { x, z, foot: true }); }
-  private place(x: number, y: number, z: number, yaw: number, cls = 0, deck = false) { this.x = this.ax = x; this.z = this.az = z; this.y = this.gy = this.hi = y; this.yaw = wrap(yaw); this.vx = this.vz = this.vy = this.stuck = this.speed = this.turn = this.grade = 0; this.up = false; this.act = ''; this.mix = 1; this.cls = cls; this.deck = deck; this.set('stand'); }
+  private place(x: number, y: number, z: number, yaw: number, cls = 0, deck = false) { this.x = this.ax = x; this.z = this.az = z; this.y = this.gy = this.hi = y; this.yaw = wrap(yaw); this.vx = this.vz = this.vy = this.stuck = this.speed = this.turn = this.grade = 0; this.up = this.seated = false; this.act = ''; this.led = this.body = null; this.mix = 1; this.cls = cls; this.deck = deck; this.set('stand'); }
 }

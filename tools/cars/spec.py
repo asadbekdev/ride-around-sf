@@ -8,7 +8,7 @@ CELLS = {
     'suv': (PACK, 35, 0, 0, 768, 768, 'mr', dict(mr=36)), 'pickup': (PACK, 25, 768, 0, 768, 768, 'hue', dict(mr=26, keep=[(20, 120, 60)])),
     'minivan': (PACK, 17, 1536, 0, 768, 768, 'hue', dict(mr=18, keep=[(110, 0, 0)])), 'fit': (PACK, 11, 2304, 0, 768, 768, 'hue', dict(mr=12, keep=[(245, 235, 0)])),
     'van': (CIVIL, 46, 3072, 0, 768, 768, 'hue', dict(mr=47, keep=[(0, 50, 130), (255, 236, 0)])),
-    'taxi': (CIVIL, 36, 0, 768, 768, 768, 'none', dict(mr=37, wipe=(700, 618, 714, 639))), 'bus': (CIVIL, 5, 768, 768, 768, 768, 'bus', dict(mr=6)), 'hatch': ('055ff8a2', 0, 1536, 768, 768, 768, 'light', dict(mr=1, n=2)),
+    'taxi': (CIVIL, 36, 0, 768, 768, 768, 'none', dict(mr=37, wipe=(700, 618, 714, 639))), 'hatch': ('055ff8a2', 0, 1536, 768, 768, 768, 'light', dict(mr=1, n=2)),
     'optics': (PACK, 6, 0, 1536, 512, 512, 'none', {}), 'zlights': ('3be03b6a', 3, 512, 1536, 512, 512, 'none', {}), 'zbottom': ('2866efdf', 0, 1024, 1536, 512, 512, 'none', {}), 'tbottom': ('3be03b6a', 1, 1536, 1536, 512, 512, 'none', dict(mr=None)),
     'ucb': ('aa0becb6', 1, 2048, 1536, 512, 512, 'none', dict(mr=2)), 'alights': ('aa0becb6', 4, 2560, 1536, 512, 512, 'none', {}), 'klights': ('5c17c582', 4, 3072, 1536, 512, 512, 'none', {}), 'hinside': ('055ff8a2', 3, 3584, 1536, 512, 512, 'none', dict(mr=4)),
     'krim': ('5c17c582', 10, 2304, 768, 384, 384, 'none', dict(mr=11)), 'trim': ('3be03b6a', 5, 2688, 768, 384, 384, 'none', dict(mr=6)), 'arim': ('aa0becb6', 9, 3072, 768, 256, 256, 'none', dict(mr=10)), 'ttyre': ('3be03b6a', 8, 3328, 768, 256, 256, 'none', {}), 'ztyre': ('2866efdf', 2, 3584, 768, 256, 256, 'none', {}),
@@ -91,3 +91,7 @@ CARS = [   # size: length, width without mirrors, height in metres. front: which
     dict(id='robo', own='robo', trade=1, cage=ROBO, size=(4.70, 1.90, 1.57), plate=(.625, .43), top=1.60, stand=ROBO_TOP, rim=(34, 34, 36), arch=(15, 15, 16)),
     dict(id='coach', own='coach', saloon=1, size=(12.8, 2.59, 3.5), plate=(.95, None), axles=3, top=3.62, box=([(.34, 1.28), (1.05, 1.30), (1.75, 1.30), (2.94, 1.265), (3.2, 1.21), (3.44, .92)], [(.34, 1.28), (1.75, 1.30), (2.94, 1.265), (3.42, 1.0)], 6.46)),
 ]
+# the Cybercab and the Zoox: all that is their own stands in cyber_spec.py and zoox_spec.py (no Blender in there): colours, their piece of the atlas, their line for CARS
+import cyber_spec, zoox_spec
+TWO = ((cyber_spec, 96), (zoox_spec, 128))      # and where their flat colours begin in the palette: fixed places, so that a new colour of one does not move those of the other
+for _m, _ in TWO: MAT.update(_m.MAT); CARS.append(_m.CAR)

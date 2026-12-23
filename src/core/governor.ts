@@ -1,6 +1,6 @@
 /** Keeps the ride smooth: looks at how long pictures take while one rides, draws fewer pixels when they take too long, less of the city when that is not enough, and goes back up with patience. See docs/quality.md.
  *  It leaves alone what the player has picked (`?q=`, the pause menu) and what tools photograph (robots; `?auto` lets it work there too). `?burn=2` draws twice as many pixels each way, to play a slow machine. */
-import type { Ctx } from './types'; import { lost } from './lost'; import { Shed } from './shed'; import { Slim } from './slim'; import { spare, TIERS, weak, type Quality } from './tiers';
+import type { Ctx } from './types'; import { lost } from './lost'; import { Shed } from './shed'; import { Slim } from './slim'; import { settings } from './settings'; import { spare, TIERS, weak, type Quality } from './tiers';
 const NOTE = 'ridearoundsf-auto', ORDER: Quality[] = ['high', 'mid', 'low'], /** What a whole picture of each tier costs beside `high` (tools/cost.mjs), and the part of it that does not shrink with the pixels. */ COST = { high: 1, mid: .5, low: .24 }, FIXED = { high: .35, mid: .4, low: .45 };
 /** ms: more than this for a picture is too slow (51 a second; on phones and tablets 56, where one picture in ten that comes twice already shows as stutter, and fewer pixels do not); a card that works so long has no room for the next picture; up to this much it may be given. */ const SLOW = 19.5, EVEN = 17.7, FULL = 12.5;
 export interface First { quality: Quality; share: number; /** The player's choice, or a robot: hands off. */ fixed: boolean; key: string; /** Phone or tablet: the governor stays on `low` there, and spends what is left on pixels: more city would fill the memory and warm the pocket. */ small: boolean }
@@ -36,8 +36,9 @@ export class Governor {
   private find(q: Quality, share: number) { let best = 0, d = 9e9; this.ladder.forEach((r, k) => { const e = (r.q === q ? 0 : 99) + Math.abs(r.share - share); if (e < d) { d = e; best = k; } }); return best; }
   /** Takes the rung: just before a picture is drawn, so that nobody sees an empty page. */
   private set() {
-    const { ctx } = this, r = this.rung; ctx.world.radius = TIERS[r.q].radius; if (ctx.quality !== r.q) { ctx.quality = r.q; ctx.emit('quality', r.q); } const ratio = this.whole * r.share * this.burn; if (Math.abs(ctx.renderer.getPixelRatio() - ratio) > .001) ctx.renderer.setPixelRatio(ratio); (ctx as any).share = r.share; ctx.emit('share', r.share);
+    const { ctx } = this, r = this.rung, own = this.fixed && settings.sharp; ctx.world.radius = TIERS[r.q].radius; if (ctx.quality !== r.q) { ctx.quality = r.q; ctx.emit('quality', r.q); } const ratio = (own ? Math.min(devicePixelRatio, 2) * own : this.whole * r.share) * this.burn, share = own ? ratio / this.whole : r.share; if (Math.abs(ctx.renderer.getPixelRatio() - ratio) > .001) ctx.renderer.setPixelRatio(ratio); (ctx as any).share = share; ctx.emit('share', share);
   }
+  /** Takes the same rung again: the player has set something. */ again() { if (this.next < 0) this.next = this.at; }
   /** The player picks a tier, or none: then the governor takes over. False: that needs a new page, because this one began with small textures. */
   pick(q: Quality | null): boolean { if (q && q !== 'low' && this.lean) return false; this.fixed = !!q; if (q) this.next = this.find(q, this.usual(q));
     else { const u = new URLSearchParams(this.ctx.params); u.delete('q'); void first(u).then(f => { if (this.fixed) return; this.from.key = f.key; const b = this.lean ? 'low' : f.quality; this.next = this.find(b, f.share && b === f.quality ? f.share : this.usual(b)); }); } // begins again with what this machine managed last time

@@ -1,0 +1,3 @@
+[
+{"at": [37.794135, -122.406144], "front": 351, "what": "Grant & Clay, south-east corner: the side on Clay Street, slate grey", "use": "flats", "levels": 3, "ground": "shops", "wall": {"mat": "stucco", "hex": "#666c78"}, "base": {"mat": "stucco", "hex": "#7c8186"}, "trim": "#4d525c", "windows": {"type": "sash", "frame": "#3c4048", "across": 5}, "bays": {"form": "none"}, "mural": true, "sure": 0.95, "seen": "2022-07", "src": ["https://commons.wikimedia.org/wiki/File:Grant_Avenue_(San_Francisco),_Chinatown,_July_2022_(9).JPG"], "lic": "CC0"}
+]

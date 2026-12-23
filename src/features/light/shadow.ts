@@ -1,6 +1,6 @@
 /** The sun's shadows: up to four squares of growing size around the rider, layers of ONE depth texture (one binding for every material, unlike three's CSMShadowNode).
  *  They lie on a grid fixed in the world, so they never swim, do not depend on where the rider looks, and the far ones can stay unchanged for many frames. */
-import * as THREE from 'three/webgpu'; import * as TSL from 'three/tsl'; import type { Ctx } from '../../core/types'; import { uniform, uniformArray } from '../../core/uniform'; import { TIERS, type Quality, type Tier } from '../../core/tiers';
+import * as THREE from 'three/webgpu'; import * as TSL from 'three/tsl'; import type { Ctx } from '../../core/types'; import { uniform, uniformArray } from '../../core/uniform'; import { BARE, TIERS, type Quality, type Tier } from '../../core/tiers';
 const { Fn, If, float, int, vec2, vec3, normalWorld, texture, max, abs, mix, floor, dot, shadowPositionWorld, smoothstep } = TSL as any; const { resetRendererAndSceneState, restoreRendererAndSceneState } = (THREE as any).RendererUtils;
 
 export class SunShadow extends (THREE as any).ShadowBaseNode {
@@ -8,7 +8,7 @@ export class SunShadow extends (THREE as any).ShadowBaseNode {
   /** What is drawn now (tiers.ts), and what there is room for: a page that starts on `low` keeps to two small squares; any other has room for all, so that it can step down and up again without new shaders. */ set!: Tier['shade']; private room: Tier['shade']; private uSize = uniform(1); private uNine = uniform(1); map: THREE.RenderTarget; cams: THREE.OrthographicCamera[] = []; /** Per square: middle x and y seen from the sun, half side, metres of push along the normal. */ at: THREE.Vector4[] = []; /** Per square: height of the camera, depth of its box. */ deep: THREE.Vector4[] = [];
   R = new THREE.Vector3(1, 0, 0); U = new THREE.Vector3(0, 1, 0); S = new THREE.Vector3(0, 0, 1); private atN: any; private deepN: any; private uR = uniform(this.R); private uU = uniform(this.U); private uS = uniform(this.S); strength = uniform(1); private age: number[] = []; private aim = new THREE.Vector3(9, 9, 9); private turn = 0; private state: any; passes = 0; push = 2.5;
   constructor(light: THREE.DirectionalLight, private ctx: Ctx, quality: Quality) {
-    super(light); (this as any).updateBeforeType = 'none'; const room = this.room = TIERS[quality === 'low' ? 'low' : 'high'].shade, n = room.half.length, s = room.size, rev = (ctx.renderer as any).reversedDepthBuffer === true, D: any = THREE.DepthTexture;
+    super(light); (this as any).updateBeforeType = 'none'; const room = this.room = (BARE.high ? BARE : TIERS)[quality === 'low' ? 'low' : 'high'].shade, n = room.half.length, s = room.size, rev = (ctx.renderer as any).reversedDepthBuffer === true, D: any = THREE.DepthTexture;
     const d = new D(s, s, THREE.FloatType, undefined, undefined, undefined, undefined, undefined, undefined, undefined, n); d.compareFunction = rev ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.magFilter = d.minFilter = THREE.LinearFilter; d.name = 'Sun shadow';
     this.map = new THREE.RenderTarget(s, s, { count: 0, depth: n, useArrayDepthTexture: true } as any); this.map.depthTexture = d;
     for (let i = 0; i < n; i++) { const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); c.name = `Sun ${i}`; this.cams.push(c); this.at.push(new THREE.Vector4(0, 0, room.half[i], 0)); this.deep.push(new THREE.Vector4(0, 1, 0, 0)); this.age.push(1e6); }
@@ -17,7 +17,7 @@ export class SunShadow extends (THREE as any).ShadowBaseNode {
     Object.defineProperty((this as any).getShadowMaterial(), 'side', { get: () => THREE.DoubleSide, set() { } });
   }
   /** Other squares, from the next picture on. Those no longer wanted shrink to nothing, and then no pixel looks into them. */
-  tune(q: Quality) { const s = TIERS[q].shade, r = this.room; this.set = s.half.length > r.half.length ? r : s; this.uSize.value = this.set.size; this.uNine.value = this.set.taps === 9 ? 1 : 0; this.map.viewport.set(0, 0, this.set.size, this.set.size); this.age.fill(1e6); for (let i = this.set.half.length; i < this.at.length; i++) this.at[i].set(0, 0, 1e-6, 0); }
+  tune(q: Quality) { const s = TIERS[q].shade, r = this.room; this.set = s.half.length > r.half.length || s.size > r.size ? r : s; this.uSize.value = this.set.size; this.uNine.value = this.set.taps === 9 ? 1 : 0; this.map.viewport.set(0, 0, this.set.size, this.set.size); this.age.fill(1e6); for (let i = this.set.half.length; i < this.at.length; i++) this.at[i].set(0, 0, 1e-6, 0); }
   /** Draws what is due. Call once a frame, before the picture itself. eye height lets the far squares grow when flying. */
   draw(dir: THREE.Vector3) {
     const { ctx, set } = this, { renderer, scene, camera } = ctx as any, n = set.half.length; this.passes = 0; if (!this.strength.value) return;

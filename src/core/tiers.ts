@@ -1,3 +1,4 @@
+import { settings } from './settings';
 /** The three pictures (`ctx.quality`): what each of them draws, all in one place. Features read their numbers here and again whenever 'quality' is told, so that a step up or down needs no new page. See docs/quality.md. */
 export type Quality = 'low' | 'mid' | 'high';
 /** What the player or the address has asked for, '' for automatic. Set once in main.ts, before any feature loads; the address itself no longer says it. */
@@ -27,4 +28,6 @@ export function sparing(params: URLSearchParams) {
   let at = 0; try { at = Number(localStorage.getItem(NOTE)) || 0; } catch { /* private windows */ } if (!params.has('spare') && !(Date.now() - at < KEEP)) return; const l = TIERS.low; spare.on = true;
   Object.assign(l, { pixels: .36e6, sharp: .55, radius: { near: 50, mid: 400 }, houses: 30, carShade: 25, traffic: 20, people: 28, near: 3, middling: 13, things: .4, shade: { ...l.shade, size: 768 }, fog: 3, parked: 80, far: .2, marks: .3, peopleShade: 10, piers: 900, speck: 7, masts: 600 } satisfies Partial<Tier>);
 }
+/** What each picture has by itself; what the player has set by hand (core/settings.ts) goes over all three. Call it when one of those changes, then tell 'quality'. */ export const BARE = {} as Record<Quality, Tier>;
+export function suit() { const all = Object.keys(TIERS) as Quality[], s = settings; for (const q of all) BARE[q] ??= { ...TIERS[q] }; for (const q of all) { const b = BARE[q]; Object.assign(TIERS[q], { people: Math.round(b.people * s.people), traffic: Math.round(b.traffic * s.traffic), shade: s.shadows ? BARE[s.shadows].shade : b.shade }); } }
 export const tier = (c: { quality: Quality }) => TIERS[c.quality];

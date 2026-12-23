@@ -24,7 +24,7 @@ for name, (uid, n, x, y, w, h, how, o) in CELLS.items():
             c = np.array(c, np.float32); s = im @ c / (c @ c); r = np.linalg.norm(im - s[..., None] * c, axis=-1) / np.linalg.norm(c); m = (r < .3) & (s > .16) & ((im.max(-1) - im.min(-1)) > .33 * im.max(-1)); med = np.median(s[m & (s > .4)]) if (m & (s > .4)).any() else 1; shade = np.where(m & ~mask, s / med, shade); mask |= m
         mask = nd.binary_closing(mask, iterations=2); shade = np.where(mask, nd.grey_closing(shade, 5), 0); shade = np.where(mask, np.minimum(shade, nd.median_filter(shade, 5)) , 0); g = nd.binary_dilation(mask, iterations=1); shade = flat(shade, mask)
     if how == 'light': mask = (im.min(-1) > 95) & (mr[..., 1] < 110) & ((im.max(-1) - im.min(-1)) < 40); yy, xx = np.mgrid[:S, :S] / S; mask &= ~((xx > .76) & (yy < .23)) & ~((xx > .7) & (yy > .33) & (yy < .6) & (lum < 110)); med = np.median(lum[mask]); nm = np.asarray(image(uid, o['n']).convert('RGB'), np.float32) / 127.5 - 1; e = np.hypot(nm[..., 0], nm[..., 1]); e = np.abs(e - nd.gaussian_filter(e, 9)); shade = flat(lum / med, mask) * np.clip(1.08 - e * 2.6, .3, 1)
-    if how == 'bus':       # the blue band becomes red-orange, the rest stays white and grey
+    if how == 'bus':       # (no longer used) the blue band becomes red-orange, the rest stays white and grey
         b = np.clip((im[..., 2] - im[..., 0]) / 90, 0, 1)[..., None]; v = (lum / 80)[..., None]; out = im * (1 - b) + b * np.array([206, 66, 30], np.float32) * np.clip(v, .3, 1.25)
         out = np.clip(out, 0, 226)
     if name in ('ucb', 'zbottom', 'tbottom', 'inside', 'hinside'): out = np.clip(out * 1.35 + 8, 0, 235)
@@ -41,7 +41,12 @@ def swatch(c):
 for c in CARS:
     for _, r in c.get('rules', []):
         if r.get('sw') and r['sw'] != 'paint': swatch(tuple(r['sw']))
-swatch((.17, .165, .16)); [swatch(tuple(m[1])) for m in MAT.values() if m[1] != 'paint']; px, py, _, _ = PALETTE
+swatch((.17, .165, .16)); [swatch(tuple(m[1])) for k, m in MAT.items() if m[1] != 'paint' and not any(k in t.MAT for t, _ in TWO)]
+for t, start in TWO:
+    if len(sw) > start: raise SystemExit(f'{t.__name__}: its colours would begin at {start}, but {len(sw)} are taken')
+    while len(sw) < start: sw.append((f'-{len(sw)}', None))
+    [swatch(tuple(m[1])) for m in t.MAT.values() if m[1] != 'paint']
+px, py, _, _ = PALETTE
 for i, (k, c) in enumerate(sw): x, y = px + i % 16 * 16, py + i // 16 * 16; rgb[y:y+16, x:x+16] = 215 if c is None else np.array(c) * 255; paint[y:y+16, x:x+16] = 1 if c is None else 0
 info['_sw'] = {k: [(px + i % 16 * 16 + 8) / W, (py + i // 16 * 16 + 8) / H] for i, (k, _) in enumerate(sw)}
 # --- number plates: 24 signs in cells of 64 x 128 (4 a row) for the shader to pick from, and one empty plate of 256 x 128 with a red stroke that is no writing
@@ -53,6 +58,7 @@ pts = [(330 + 380 * u, 78 + 26 * np.sin(u * 21) * np.exp(-((u - .45) * 1.6) ** 2
 for q in ((90, 70), (934, 70), (90, 442), (934, 442)): d.ellipse((q[0]-14, q[1]-14, q[0]+14, q[1]+14), fill=(110, 110, 112))
 rgb[gy + 768:gy + 896, gx:gx + 256] = np.asarray(p.resize((256, 128), Image.LANCZOS), np.float32); info['_plate'] = [gx / W, (gy + 768) / H, 256 / W, 128 / H]; info['_glyph'] = [gx / W, gy / H, 64 / W, 128 / H]
 import marks; marks.draw(rgb, paint); info.update({k: [x / W, y / H, w / W, h / H] for k, (x, y, w, h) in marks.CELLS.items()})      # lettering of the driverless taxi
+for t, _ in TWO: t.draw(rgb, paint); info.update({k: [x / W, y / H, w / W, h / H] for k, (x, y, w, h) in t.CELLS.items()})      # and of the other two
 Image.fromarray(np.dstack([np.clip(rgb, 0, 255), 128 + 127 * paint]).round().astype(np.uint8), 'RGBA').save(f'{OUT}/atlas.png'); json.dump(info, open(f'{OUT}/cells.json', 'w')); print(info['_sw'])
 open(f'{OUT}/small.rgba', 'wb').write(np.dstack([np.asarray(Image.fromarray(np.clip(rgb, 0, 255).round().astype(np.uint8)).resize((1024, 512), Image.BOX)), np.asarray(Image.fromarray((255 * paint).round().astype(np.uint8)).resize((1024, 512), Image.BOX))]).tobytes())
 os.makedirs(f'{R}/public/cars', exist_ok=True); os.system(f'cwebp -quiet -exact -q 82 -alpha_q 90 -m 6 {OUT}/atlas.png -o {R}/public/cars/atlas.webp'); print(os.path.getsize(f'{R}/public/cars/atlas.webp') / 1e6, 'MB')

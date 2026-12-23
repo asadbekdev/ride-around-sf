@@ -64,7 +64,7 @@ def raised():
     A = osm()[2]; pier = shapely.unary_union([g for _, g, t in A if t.get('man_made') == 'pier']); beach = shapely.unary_union([g.buffer(14) for _, g, t in A if t.get('natural') in ('sand', 'beach', 'wetland', 'mud', 'shoal')]); wet = shapely.unary_union([g for _, g, t in A if t.get('natural') == 'water'])
     low = np.argwhere(H < 3.2); x, z = gx[low[:, 0], low[:, 1]], gz[low[:, 0], low[:, 1]]; out = H.copy(); v = out[low[:, 0], low[:, 1]]; at = shapely.points(x, z)
     near = lambda g, d: np.isin(np.arange(len(at)), shapely.STRtree(list(getattr(g, 'geoms', [g]))).query(at, 'dwithin', d)[0]); L = near(land(), 6.) & ~near(beach, .01) & ~near(wet, .01); v[L] = np.maximum(v[L], 2.2); P = near(pier, 6.); v[P] = np.maximum(v[P], 3.0)
-    out[low[:, 0], low[:, 1]] = v; print('raised', int((out > H).sum()), 'height nodes, of them on piers', int(P.sum())); return graded(out)
+    out[low[:, 0], low[:, 1]] = v; print('raised', int((out > H).sum()), 'height nodes, of them on piers', int(P.sum())); import x_grade; return x_grade.grade(x_grade.seen(graded(out)))
 def graded(H):
     """The survey sees the freeway, not the street that runs under it, and is rough where walls hold up a hill. Gives every street a run that can be ridden:
     under a deck it goes straight on (or lower, for headroom), and nowhere is it steeper than streets of its kind are. The land beside it follows within 10 m."""
