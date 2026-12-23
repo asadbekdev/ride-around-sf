@@ -14,6 +14,7 @@ $P x_spots.py                                  # single places: squares that are
 $P x_yards.py                                  # back gardens: fences, trees, what each garden is; needs raw/heights.npz
 $P x_furniture.py                              # poles, wires, meters, and the lamps of the parks (x_lamps.py): beside the trees
 /bin/rm -f ../raw/far/tiles.npz ../raw/far/sdf.npz; $P x_far.py heights map shore things
+$P x_valencia.py                               # Valencia Street, 15th to 23rd: bicycle lane at the kerb, parked cars outside it (paint, cars, the street's middle line)
 # What stands and lies in the streets, each on top of the one before: the real shops, the building sites; then the tags (they say which shops are shut); camps and market look at the fronts; life looks at all of them.
 # Not here, because they run once and by hand: x_heights.py (laser surveys, raw/heights.npz, before s4) and x_downtown.py (looks of single buildings, finds them by place). x_today.py is part of s1.
 $P x_shops.py; $P x_sites.py --kept

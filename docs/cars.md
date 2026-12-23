@@ -20,6 +20,7 @@
 **How they drive.** Each car lays points one metre apart along its lane and over the next crossings; both axles run on them. Stop lines are "gates": stop signs, signals (`furniture/signals.ts`, else a plain minute), giving way. `bump` has the last word: who would touch another car stays put. Lanes are narrowed once by the cars that really stand in them (`clear`); carriageways drawn apart but too close share the room (`twin`).
 - Buses (`serve`): pull to the kerb, 8 to 20 s with open doors, wait for a gap, pull out. Most stay on streets with stops. Shuttles do so at about half of the stops, 17 to 29 s; up to 3 from 6:20 to 10 and 15:40 to 20, else 1.
 - Driverless (`sure`, `shy`): think at the line, creep, look again, sometimes hazards; stop early for people, tents and the rider. After 12 s of this at most they go.
+- Market Street between Van Ness and Main (`CLOSED`): no private cars, as since January 2020. Two buses more, driverless cars, taxis, and fewer of all. `shut` also marks streets that lead nowhere but there; a private car takes one only where there is no other way. 1 to 6 in 100 vehicles there are private, on their way across.
 - Bicycles: passed with 1 m of room or followed; on a crossing a car looks 2.4 s ahead and brakes early, or clears the way. Streetcars: `sweeps` tries the whole body against them and their next metres of track before a car sets off.
 - Who waits long at a line is let in (`wish`, PLEA); two cars wedged in a turn: the one further back reverses.
 

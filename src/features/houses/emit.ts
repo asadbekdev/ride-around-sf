@@ -2,7 +2,7 @@
  *  A frame is a wall seen from outside: u to the right, v up (world height), w out of the wall. */
 import type { Mesh } from '../../core/tile';
 /** What a surface is made of; 0..11 are pictures in public/houses/skin.webp, the rest is drawn by the shader (material.ts). */
-export const CLAP = 0, SCALE = 1, STUCCO = 2, PAINT = 3, GRAVEL = 4, CONC = 5, TILE = 6, ASPH = 7, BRICK = 8, SLAT = 9, SHAKE = 10, PANEL = 11, METAL = 12, GARAGE = 13, DOOR = 14, DARK = 15, GLASS = 16, CELL = 32;
+export const CLAP = 0, SCALE = 1, STUCCO = 2, PAINT = 3, GRAVEL = 4, CONC = 5, TILE = 6, ASPH = 7, BRICK = 8, SLAT = 9, SHAKE = 10, PANEL = 11, METAL = 12, GARAGE = 13, DOOR = 14, DARK = 15, GLASS = 16, CELL = 32, /** Added to CELL: a side wall with a few odd things on it (see `spare`). */ ODD = 32;
 /** Window patterns, added to GLASS. */
 export const HUNG = 0, HUNG2 = 1, LITES = 2, TRIPLE = 3, SLIDER = 4, FIXED = 5, CASE = 6, SHOPPY = 7;
 const F0 = 0, F1 = 0xffff, F2 = 0xffffffff, F3 = 0xffff0000;
@@ -26,6 +26,8 @@ export class Out {
   rect(u0: number, u1: number, v0: number, v1: number, w: number) { const n = this.pn | this.ao; this.at(u0, v0, w, n, F0); this.at(u1, v0, w, n, F1); this.at(u1, v1, w, n, F2); this.at(u0, v1, w, n, F3); this.four(); }
   /** The same with the windows of a CELL surface: across and rows of them. */
   cells(u0: number, u1: number, v0: number, v1: number, w: number, across: number, rows: number, from = 0) { const n = this.pn | this.ao, a = from * 2047 | 0, b = (from + across) * 2047 | 0, c = (rows * 2047 | 0) << 16; this.at(u0, v0, w, n, a); this.at(u1, v0, w, n, b); this.at(u1, v1, w, n, b | c); this.at(u0, v1, w, n, a | c); this.four(); }
+  /** A side wall that is nobody's front, one piece from v0 to v1: `across` by `rows` cells and a strip of `strip` metres at the head that stays bare (and 45 cm at the foot). In which cells there is a small window, a vent, a patch or a pipe, material.ts works out from the seed. No corners more than a blank wall. */
+  spare(u0: number, u1: number, v0: number, v1: number, m: number, seed: number, across: number, rows: number, strip: number) { const h = (v1 - strip - v0 - .45) / rows, n = this.pn | this.ao, b = across * 2047 | 0, c = ((16 - rows - .45 / h) * 2047 | 0) << 16, d = ((16 + strip / h) * 2047 | 0) << 16; this.mat = CELL + ODD + m | Math.min(255, (u1 - u0) / across * 20 + .5) << 8 | Math.min(255, h * 40 + .5) << 16 | seed << 24; this.at(u0, v0, 0, n, c); this.at(u1, v0, 0, n, b | c); this.at(u1, v1, 0, n, b | d); this.at(u0, v1, 0, n, d); this.four(); }
   /** Any four corners in the wall's plane. */
   poly4(u0: number, v0: number, u1: number, v1: number, u2: number, v2: number, u3: number, v3: number, w: number) { const n = this.pn | this.ao; this.at(u0, v0, w, n, F0); this.at(u1, v1, w, n, F1); this.at(u2, v2, w, n, F2); this.at(u3, v3, w, n, F3); this.four(); }
   /** Facing into the wall. */

@@ -16,12 +16,23 @@ const area = (t: N, a: N, l: N): N => floor(t).mul(l).add(fract(t).sub(a).clamp(
 const h3 = (a: N, b: N, c: N): N => fract(sin(float(a).mul(12.9898).add(float(b).mul(78.233)).add(float(c).mul(37.719))).mul(43758.5453));
 const flat = (n: N): N => varying(n).setInterpolation('flat');
 
+/** Side walls nobody designed (pen.ts, `oddly`): which cells have a small window, by the numbers of the wall, the column and the cell; a few are walled up. Then vents, patches of newer plaster, a pipe down one column in four. Rows from 0 up are the bare strip under the roof. The same rules as in houses/material.ts. */
+function oddities(n: N, dim: N, id: N, p: N, wm: N, base: N, wall: N, hol: N) {
+  const e: N = wm.mul(.5).max(.002).toVar(), of = (k: number): N => h3(n, k, 1), col = (k: number): N => h3(id.x, k, n), own = (k: number): N => h3(id.x.add(k), id.y, n), rect = (x: N, y: N, a: N, b: N): N => smoothstep(e.x, e.x.negate(), p.x.sub(x).abs().sub(a)).mul(smoothstep(e.y, e.y.negate(), p.y.sub(y).abs().sub(b)));
+  /* some walls that stand on the ground have their lower part painted another colour */ wall.mulAssign(mix(vec3(1), mix(vec3(.62, .64, .66), vec3(.8, .7, .6), step(.5, of(9))), step(.5, hol.w).mul(step(of(7), .3)).mul(smoothstep(e.y, e.y.negate(), p.y.sub(of(8).mul(.8).add(1.5))))));
+  const w: N = of(1).mul(.6).add(.6).mul(step(col(6), .2).mul(.6).add(1)), t: N = of(2).mul(.7).add(.8), row: N = step(id.y, -.5), has: N = step(col(1), of(3).mul(.42).add(.2)).mul(step(own(3), .88)).mul(row).mul(step(t.add(1.2), dim.y)).mul(step(w.add(.7), dim.x)).toVar(), shut: N = step(own(5), .15), y1: N = dim.y.sub(.55), x: N = dim.x.mul(.5).add(col(2).sub(.5).mul(dim.x.sub(w).sub(1).max(0))).toVar();
+  hol.assign(vec4(x.sub(w.mul(.5)).div(dim.x), x.add(w.mul(.5)).div(dim.x), y1.sub(t).div(dim.y), y1.div(dim.y)).mul(has.mul(shut.oneMinus()))); wall.mulAssign(rect(x, y1.sub(t.mul(.5)), w.mul(.5), t.mul(.5)).mul(has).mul(shut).mul(-.2).add(1));
+  const pa: N = rect(dim.x.mul(own(7).mul(.4).add(.3)), dim.y.mul(own(9).mul(.5).add(.2)), dim.x.mul(own(11).mul(.17).add(.1)), dim.y.mul(own(13).mul(.16).add(.08))).mul(step(own(15), .26)).mul(row).toVar(); wall.assign(mix(wall, wall.mul(own(17).mul(.5).add(.68)).add(vec3(.035, .034, .032)), pa));
+  const vx: N = dim.x.mul(own(19).mul(.5).add(.25)), vy: N = dim.y.mul(own(21).mul(.3).add(.55)), v: N = step(own(23), .22).mul(has.oneMinus()).mul(row); wall.mulAssign(rect(vx, vy.sub(.6), float(.16), float(.45)).mul(v).mul(p.y.sub(vy).add(1.05).clamp(0, 1)).mul(-.24).add(1)); wall.assign(mix(wall, vec3(.3, .3, .29).mul(sin(p.y.mul(110)).mul(.45).mul(smoothstep(.02, .006, e.y)).add(.8)), rect(vx, vy, float(.2), float(.15)).mul(v)));
+  const pipe: N = step(col(4), .24), px: N = p.x.sub(.2); wall.mulAssign(smoothstep(e.x.add(.05), e.x.negate(), px.sub(.08).abs().sub(.03)).mul(pipe).mul(-.3).add(1)); wall.assign(mix(wall, mix(base.mul(.8), vec3(.36, .36, .35), step(.6, of(5))).mul(px.mul(-6).add(1).clamp(.6, 1.3)), smoothstep(e.x, e.x.negate(), px.abs().sub(.055)).mul(pipe)));
+}
+
 export function material(sunDir: N) {
   const table = new THREE.DataTexture(rows(), ROW, NAMES.length + 2, THREE.RGBAFormat, THREE.FloatType); table.needsUpdate = true;
   const blank = new THREE.DataArrayTexture(new Uint8Array(4 * 4 * 5 * 4).fill(128), 4, 4, 5); blank.wrapS = blank.wrapT = THREE.RepeatWrapping; blank.magFilter = THREE.LinearFilter; blank.minFilter = THREE.LinearMipmapLinearFilter; blank.generateMipmaps = true; blank.anisotropy = 8; blank.needsUpdate = true; const skins: N = texture(blank), layer = (uv: N, l: N): N => skins.sample(uv).depth(int(l));
   const m = new Facade();
   m.colorNode = Fn(() => {
-    const pk: N = attribute('pk', 'uvec4'), sty: N = pk.z, a: N = flat(vec4(float(pk.x.bitAnd(0xffff)).div(1000), float(pk.x.shiftRight(16)).div(1000), float(sty.bitAnd(255)), float(sty.shiftRight(8).bitAnd(255)))), win: N = flat(unpackUnorm4x8(pk.y)), c1: N = flat(pow(unpackUnorm4x8(pk.w).xyz, vec3(2.2))), tr: N = attribute('trim', 'vec4'), c2: N = flat(vec4(pow(tr.xyz, vec3(2.2)), tr.w)), sky: N = flat(float(sty.shiftRight(16).bitAnd(255)).mul(2)), shade: N = varying(attribute('normal', 'vec4').w), c: N = varying(attribute('cell', 'vec2'));
+    const pk: N = attribute('pk', 'uvec4'), sty: N = pk.z, a: N = flat(vec4(float(pk.x.bitAnd(0xffff)).div(1000), float(pk.x.shiftRight(16)).div(1000), float(sty.bitAnd(255)), float(sty.shiftRight(8).bitAnd(255)))), win: N = flat(unpackUnorm4x8(pk.y)), c1: N = flat(pow(unpackUnorm4x8(pk.w).xyz, vec3(2.2))), tr: N = attribute('trim', 'vec4'), c2: N = flat(vec4(pow(tr.xyz, vec3(2.2)), tr.w)), so2: N = flat(vec2(float(sty.shiftRight(16).bitAnd(255)).mul(2), float(sty.shiftRight(24)))), sky: N = so2.x, odd: N = so2.y, shade: N = varying(attribute('normal', 'vec4').w), c: N = varying(attribute('cell', 'vec2'));
     const row = int(a.z.add(.5)), R = (k: number): N => textureLoad(table, ivec2(k, row)), t0 = R(0).toVar(), t1 = R(1).toVar(), t2 = R(2).toVar(), t3 = R(3).toVar(), t4 = R(4).toVar(), t5 = R(5).toVar(), t6 = R(6).toVar(), t7 = R(7).toVar(), t8 = R(8).toVar(), t9 = R(9).toVar(), seed: N = a.w.toVar(), dim: N = a.xy.toVar();
     const P: N = positionWorld, G: N = normalize(normalWorldGeometry).toVar(), lying: N = G.y.abs().greaterThan(.97), T: N = select(lying, vec3(1, 0, 0), normalize(vec3(G.z.negate(), 1e-5, G.x))).toVar(), B: N = cross(T, G).toVar(), V: N = normalize(cameraPosition.sub(P)).toVar(), vn: N = max(dot(V, G), .06).toVar(), vt: N = vec2(dot(V, T), dot(V, B)).toVar();
     // glass of another colour than the style's own
@@ -38,6 +49,7 @@ export function material(sunDir: N) {
     { const on: N = step(.5, t6.x), up: N = step(1.5, t6.x), x: N = mix(M.x, M.y, up).div(t6.y), fw: N = mix(wm.x, wm.y, up).div(t6.y), k: N = on.mul(t6.z).mul(smoothstep(.8, .25, fw)), s: N = sin(x.mul(6.2832)), co: N = cos(x.mul(6.2832)); nx.addAssign(co.mul(k).mul(up.oneMinus()).mul(.8)); ny.addAssign(co.mul(k).mul(up).mul(.8)); wall.mulAssign(s.mul(.3).mul(k).add(1).mul(mix(1, .86, on.mul(t6.z)))); }
     // weather: streaks from the top, blotches, grime at the foot
     wall.mulAssign(mix(1, smoothstep(.36, .6, s2.x).mul(.26).add(.78).mul(s3.x.mul(.5).add(.76)), t7.w));
+    const hol: N = win.toVar(); If(odd.greaterThan(.5), () => { t5.w.mulAssign(.45); oddities(odd, dim, id, p, wm, c1, wall, hol); });
     const kind: N = t6.w;
     If(kind.greaterThan(9.5), () => {
       If(kind.lessThan(10.5), () => {          // painted wall: fields of flat colour, never twice the same
@@ -50,7 +62,7 @@ export function material(sunDir: N) {
         .Else(() => { const d: N = p.sub(dim.mul(.5)).length(), r: N = min(dim.x, dim.y).mul(.4), e: N = far, up: N = step(.9, G.y); wall.mulAssign(mix(1, mix(1, .12, smoothstep(r.add(e), r.sub(e), d)).add(smoothstep(.03, 0, d.sub(r.mul(.5)).abs()).mul(.3)), up)); });
     });
     // ---- the opening
-    const x0: N = win.x, x1: N = win.y, y0: N = win.z, y1: N = win.w, split: N = t1.w.div(dim.x), covY: N = pulse(c.y, y0, y1.sub(y0), w.y), covX: N = pulse(c.x, x0, x1.sub(x0), w.x).sub(pulse(c.x, float(.5).sub(split.mul(.5)), split, w.x).mul(step(.001, split))).clamp(0, 1), front: N = covX.mul(covY).mul(step(.002, x1.sub(x0))).toVar();
+    const x0: N = hol.x, x1: N = hol.y, y0: N = hol.z, y1: N = hol.w, split: N = t1.w.div(dim.x), covY: N = pulse(c.y, y0, y1.sub(y0), w.y), covX: N = pulse(c.x, x0, x1.sub(x0), w.x).sub(pulse(c.x, float(.5).sub(split.mul(.5)), split, w.x).mul(step(.001, split))).clamp(0, 1), front: N = covX.mul(covY).mul(step(.002, x1.sub(x0))).toVar();
     // fins at the edges of the cells and shelves at the floors, seen from the side: what of the wall they hide from here. No triangles, so they are there at any distance
     const sX: N = float(0).toVar(), finL: N = float(1).toVar();
     If(t9.z.add(t9.w).greaterThan(.001).and(x1.sub(x0).greaterThan(.002)), () => {

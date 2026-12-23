@@ -1,6 +1,6 @@
 /** Reads the packed files of pipeline/common.py: u32 JSON length, JSON {meta, arrays}, arrays.
  *  The production build (tools/squeeze.mjs) turns the numbers of an array into differences and sorts their bytes, which makes the files a third smaller; the array's entry then has a fourth number, and open() turns it back. Nothing is lost. */
-import { bytes } from './net';
+import { bytes } from './net.ts'; // with .ts: tools/cars/drive.mjs reads this file without Vite
 export type Arr = Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | Float32Array;
 export interface Packed { meta: any; a: Record<string, any> }
 const KIND: Record<string, any> = { uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, int16: Int16Array, uint32: Uint32Array, int32: Int32Array, float32: Float32Array };

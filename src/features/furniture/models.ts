@@ -102,8 +102,9 @@ export function woodPole(k: Kit) {
 export function transformer(k: Kit) { k.paint(0x8f9696, { rough: .5, metal: .25 }); k.at(-.34, 8.55, 0, () => { k.lathe([[0, 0], [.19, 0], [.2, .03], [.2, .78], [.215, .8], [.21, .84], [.1, .9], [0, .91]], 18); k.box(.23, .4, 0, .06, .5, .12, .008); k.paint(0x5b2f1d, { rough: .25 }); for (const s of [-1, 1]) k.cyl(.03, .87, s * .08, .024, .16, 8, .014); if (!k.q) { k.paint(0x8f9696, { rough: .5 }); for (let i = 0; i < 6; i++) k.at(0, .42, 0, () => k.box(0, 0, -.215, .02, .55, .05, 0), (i - 2.5) * .35); } }); }
 
 // --- small things
-export function hydrant(k: Kit) {
-  const w = () => k.paint(0xd6d5cc, { rough: .45 }), b = () => k.paint(0xdadad2, { rough: .42, tint: 1 }); w(); k.lathe([[0, 0], [.17, 0], [.17, .035], [.12, .045], [.115, .09], [.128, .11], [.112, .13], [.11, .5], [.135, .515], [.135, .55], [.12, .56]], 18); b(); k.lathe([[.138, .56], [.138, .59], [.124, .6], [.12, .66], [.098, .72], [.055, .765], [.03, .775], [.028, .82], [0, .825]], 18);
+/** gold: the one at 20th and Church that still had water in 1906, painted gold from top to bottom. */
+export function hydrant(k: Kit, gold = false) {
+  const w = () => gold ? k.paint(0xc99a2e, { rough: .27, metal: .85 }) : k.paint(0xd6d5cc, { rough: .45 }), b = () => gold ? k.paint(0xd6a83a, { rough: .22, metal: .85 }) : k.paint(0xdadad2, { rough: .42, tint: 1 }); w(); k.lathe([[0, 0], [.17, 0], [.17, .035], [.12, .045], [.115, .09], [.128, .11], [.112, .13], [.11, .5], [.135, .515], [.135, .55], [.12, .56]], 18); b(); k.lathe([[.138, .56], [.138, .59], [.124, .6], [.12, .66], [.098, .72], [.055, .765], [.03, .775], [.028, .82], [0, .825]], 18);
   const cap = (x: number, y: number, z: number, r: number, l: number, ry: number) => k.at(x, y, z, () => { w(); k.lathe([[r * .8, 0], [r * .8, l * .5], [r * 1.1, l * .55], [r * 1.1, l * .7]], 14); b(); k.lathe([[r * 1.12, l * .7], [r * 1.12, l], [r * .9, l * 1.08], [r * .35, l * 1.1], [r * .33, l * 1.4], [0, l * 1.42]], 12); }, ry, Math.PI / 2); cap(0, .42, .08, .07, .13, 0); cap(.09, .45, 0, .045, .1, Math.PI / 2); cap(-.09, .45, 0, .045, .1, -Math.PI / 2);
   if (!k.q) { w(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.cyl(Math.cos(a) * .15, .03, Math.sin(a) * .15, .012, .03, 6); k.cyl(Math.cos(a) * .127, .545, Math.sin(a) * .127, .01, .06, 6); } }
 }

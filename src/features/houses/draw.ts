@@ -238,12 +238,17 @@ function tower(o: Out, full: boolean) {
 function side(o: Out, k: number, top: number) {
   const p = H.plan, q = (k + 1) % p.n, x0 = p.x[q], z0 = p.z[q], l = Math.hypot(p.x[k] - x0, p.z[k] - z0); if (l < .004) return; o.frame(x0, z0, (p.x[k] - x0) / l, (p.z[k] - z0) / l); plainWall(o, l, p.face[k], top, k, p.face[k] === 2 ? H.b.lo + p.cover[k] : -1e3);
 }
+/** A wall nobody designed, bare from v0 up: a few small windows, vents, patches and a pipe, by the wall's own number. */
+function odd(o: Out, l: number, v0: number, top: number, k: number) {
+  const strip = .45, E = top - strip - v0 - .45; if (l < 2.6 || E < .8 || H.kind === 9) { o.rect(0, l, v0, top, 0); return; } const m = o.mat; o.spare(0, l, v0, top, H.mFlank, 1 + H.seed(160 + k) * 254 | 0, Math.min(30, Math.max(1, Math.round(l / (3.2 + H.seed(170 + k) * 2)))), Math.min(14, Math.max(1, Math.round(E / 3))), strip); o.mat = m;
+}
 /** roof: how high the neighbour's roof reaches on a party wall. What stands well above it has windows, as on tall flats. */
 function plainWall(o: Out, l: number, face: number, top: number, k: number, roof = -1e3) {
   const m = H.mFlank, sd = seed(3), base = H.b.base; o.room(16); o.paint(H.flank, word(m, 0, 0, sd)); const high = H.n * H.fh; if (face === 2 && l > 4.5 && H.kind !== 9 && high > 2 && H.y1 + high < top + .2) {
-    const i = Math.max(0, Math.ceil((roof + 1 - H.y1) / H.fh)), n = H.n - i, y = H.y1 + i * H.fh; if (n > 0 && H.seed(140 + k) < (n > 2 ? .92 : n > 1 ? .7 : .3)) { const c = Math.max(1, Math.round(l / (3.6 + H.seed(150 + k) * 1.8))); o.rect(0, l, base, y, 0); if (top > y + n * H.fh) o.rect(0, l, y + n * H.fh, top, 0); o.mat = word(CELL + m, 1.05 / (l / c) * 255, 5 | 12 << 4, H.seed(120 + k) * 255); o.cells(0, l, y, y + n * H.fh, 0, c, n); return; }
+    const i = Math.max(0, Math.ceil((roof + 1 - H.y1) / H.fh)), n = H.n - i, y = H.y1 + i * H.fh; if (n > 0 && H.seed(140 + k) < (n > 2 ? .6 : n > 1 ? .4 : .12)) { const c = Math.max(1, Math.round(l / (3.6 + H.seed(150 + k) * 1.8))); o.rect(0, l, base, y, 0); if (top > y + n * H.fh) o.rect(0, l, y + n * H.fh, top, 0); o.mat = word(CELL + m, 1.05 / (l / c) * 255, 5 | 12 << 4, H.seed(120 + k) * 255); o.cells(0, l, y, y + n * H.fh, 0, c, n); return; }
   }
-  if (face === 2 || l < 2.2 || H.kind === 9 || high < 2 || H.y1 + high > top + .2) { o.rect(0, l, base, top, 0); return; }
+  if (l < 2.2 || H.kind === 9) { o.rect(0, l, base, top, 0); return; }
+  if (face === 2 || high < 2 || H.y1 + high > top + .2) { const at = (u: number) => H.pave(o.ox + o.ux * u + o.nx * .3, o.oz + o.uz * u + o.nz * .3), v = Math.max(base, roof + .15, Math.max(at(0), at(l / 2), at(l)) + .1); if (v > top - 1.4) { o.rect(0, l, base, top, 0); return; } o.rect(0, l, base, v, 0); odd(o, l, v, top, k); return; }
   const c = Math.max(1, Math.round(l / 3)), y = Math.max(base, H.y1), foot = (u: number) => H.pave(o.ox + o.ux * u + o.nx * .3, o.oz + o.uz * u + o.nz * .3), g0 = foot(0), g1 = foot(l), g = Math.max(g0, g1), even = Math.abs(g0 - g1) < .06;      // the ground floor has windows as well, where it is high enough: seen across a car park these walls were blank up to the first floor
   if (y - g > 2.2 && g > base && (near || even)) { if (!even) o.rect(0, l, base, g, 0); o.mat = word(CELL + m, 92, 5 | 12 << 4, H.seed(125 + k) * 255); o.cells(0, l, g - .02, y, 0, c, 1); o.mat = word(m, 0, 0, sd); } else o.rect(0, l, base, y, 0); if (top > y + high) o.rect(0, l, y + high, top, 0); o.mat = word(CELL + m, 92, 5 | 12 << 4, H.seed(120 + k) * 255); o.cells(0, l, y, y + high, 0, c, H.n);
   if (!near || l < 3.6) return; const R = H.seed(130 + k), u = R < .5 ? .35 + R : l - .35 - (R - .5), lo = base + .45, pm = word(PAINT, 0, 0, sd); o.room(60);      // a downpipe, the gas meters, a vent of the bathroom, boards at the corners

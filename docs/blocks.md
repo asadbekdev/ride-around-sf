@@ -14,7 +14,7 @@ Rules
 - Every edge is filtered over the pixel's footprint: use `box`, `pulse` or `line`, never a bare `step`.
 - `trade > 0`: walls with `face 1` stay blank up to `min(4.2, h * .5)` m above the pavement, for `shops`.
 - Blinds: the panes of one window hang mostly at one height (`rd` in `material.ts`, one in five its own), lit ones are brightest round a lamp.
-- Walls that stand free are never blank. Mesh shadows at lod 0, further off only from buildings over 24 m.
+- Blank side and back walls: `bare()` in `build.ts` writes one quad with the `oddly` flag (`pen.ts`, bit 24 of `pk.z`), and `oddities()` in `material.ts` puts a few small windows, walled-up ones, vents, patches, a downpipe and, at the foot, a painted lower part on it; at most one more quad a wall, the same on `low`. Rows count downwards from the roof (`id.y < 0`), the strip under it is `>= 0`. Fewer than half as many lit rooms as on fronts. Corrugated walls, towers and churches stay as they were. No lettering on the painted parts. Walls that stand free are never blank. Mesh shadows at lod 0, further off only from buildings over 24 m.
 - After a change of colours run `pipeline/x_far_tones.mjs`, or the far boxes keep the old ones. No names or logos on fronts.
 
 Missing

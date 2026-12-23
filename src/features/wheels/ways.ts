@@ -1,5 +1,5 @@
 /** Where people ride bicycles in San Francisco, and on which part of the street. */
-import type { Edge, Graph } from '../../core/graph';
+import { kerbside, type Edge, type Graph } from '../../core/graph'; export { kerbside };
 /** How many ride there on a weekday, 1 = Valencia Street. By eye and by the city's own bicycle counts; streets that are not in the list go by their class. */
 const BUSY: Record<string, number> = {
   'Valencia Street': 1, 'Market Street': 1, 'The Embarcadero': .9, 'John F Kennedy Drive': .9, 'Folsom Street': .8, 'Polk Street': .8, 'Page Street': .7, 'Howard Street': .6, '17th Street': .5, 'Townsend Street': .5, '2nd Street': .5, 'Fell Street': .5, 'Duboce Avenue': .5, 'Marina Boulevard': .5, 'Martin Luther King Junior Drive': .5, 'Middle Drive West': .5, 'Terry A. Francois Boulevard': .5,
@@ -16,6 +16,7 @@ export const hourly = (h: number) => h < 5 ? .12 : h < 7 ? .4 : h < 10 ? 1 : h <
 const PARK = 2.2, NOCAR = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'busway', 'service']);
 /** Metres right of the middle line, riding that way: the bicycle lane where one is painted (pipeline/x_ground.py, layout), else clear of the doors of parked cars. */
 export function side(e: Edge, way: number) {
+  if (kerbside(e)) return (way > 0 ? e.wr : e.wl) - .85;
   const w = way > 0 ? e.wr : e.wl, spare = e.wl + e.wr - e.lanes * 3 - (e.bike ? 1.7 : 0) - (e.rail === 1 && e.lanes < 3 ? 3 : 0), cars = !e.bridge && !NOCAR.has(e.cls) && spare >= (way > 0 ? 1.9 : 3.8) ? PARK : 0;
   const o = e.bike ? w - cars - (cars ? .825 : 1.175) : w - cars - (cars ? 1.05 : .95); return e.oneway ? Math.max(o, -e.wl + 1) : Math.max(o, Math.min(w * .42, 1.1));
 }

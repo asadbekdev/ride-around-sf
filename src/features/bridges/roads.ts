@@ -8,6 +8,8 @@ const CELL = 2048, C = PAINT.concrete, OLD = PAINT.old, PALE = PAINT.pale, rnd =
 const at = (q: Sect, v: number, dy = 0): P3 => [q.x + q.rx * v, q.y + dy, q.z + q.rz * v], lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 const g01 = (a: Float32Array | undefined, f: number) => { if (!a) return -3; const t = Math.min(Math.max(f, 0), 1) * (a.length - 1), k = Math.min(t | 0, a.length - 2); return a[k] + (a[k + 1] - a[k]) * (t - k); };
 const motor = (w: Way) => w.cls.startsWith('motorway') || w.cls === 'trunk' || w.cls === 'busway' || w.walk < .8, RANK: Record<string, number> = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, motorway_link: 1 };
+/** Piers with a railing: height of the deck, the line of the railing (x, z), a hand's width inside the edge. Pier 14, from the promenade round its head and back. */
+const PIERS: { y: number; p: [number, number][] }[] = [{ y: 3.14, p: [[4058.8, -2599.6], [4214.35, -2714.5], [4217.7, -2714.3], [4219.8, -2715.5], [4221.2, -2717.7], [4221.3, -2719.6], [4219.85, -2722.6], [4217.2, -2723.7], [4214.5, -2723.1], [4212.8, -2721.6], [4211.45, -2718.1], [4059.8, -2606.4]] }];
 /** Cross sections of a way; t0, t1: directions to share with the neighbours at its ends. */
 export function sections(w: Way, t0: readonly number[] | null, t1: readonly number[] | null): Sect[] {
   const n = w.ys.length - 1, ss = [...w.at]; for (let k = 0; k <= n; k++) { const s = k / n * w.len; if (!ss.some(q => Math.abs(q - s) < .35)) ss.push(s); } ss.sort((a, b) => a - b); const out: Sect[] = []; let k = 0; const m = w.at.length, dir = (j: number) => { const x = w.pts[j * 2 + 2] - w.pts[j * 2], z = w.pts[j * 2 + 3] - w.pts[j * 2 + 1], l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
@@ -45,6 +47,11 @@ export function roads(ways: Way[], x: Extra, o: { lift: number; pave: number; ba
     // a wall across, where the box girder meets the filled ramp, and at open ends
     const cross = (q: Sect, f: number) => { const c = cell(q.x, q.z).con, A = at(q, -w.wl - .4, -.3), B = at(q, w.wr + .4, -.3), g0 = Math.min(q.gl, A[1]) - .6, g1 = Math.min(q.gr, B[1]) - .6; c.tint(OLD, .5); const n: P3[] = [[A[0], g0, A[2]], [B[0], g1, B[2]], B, A]; c.fan(f > 0 ? n.reverse() : n); };
     if (!bay) { for (let i = 1; i < S.length - 1; i++) { const p = fill[i - 1], n = fill[i]; if (p !== n) cross(S[i], p ? 1 : -1); } if (!d.j0 && !fill[0]) cross(S[0], 1); if (!d.j1 && !fill[S.length - 2]) cross(S[S.length - 1], -1); }
+    // the land beside a freeway falls away behind such an end as well: a wing wall on each side, back into the bank, or the wall across hangs there like a sheet of paper
+    if (!bay && !sky && d.m) for (const [q, n, open] of [[S[0], S[1], !d.j0], [S[S.length - 1], S[S.length - 2], !d.j1]] as const) if (open) for (const g of [-1, 1]) {
+      const v = g * ((g > 0 ? w.wr : w.wl) + .4), A = at(q, v), drop = A[1] - (g > 0 ? q.gr : q.gl); if (drop < .5 || drop > 5) continue; const l = Math.hypot(q.x - n.x, q.z - n.z) || 1, L = Math.min(7, 1.5 + drop * 2), up = Math.max(-.08, Math.min(.08, (q.y - n.y) / l)), B: P3 = [A[0] + (q.x - n.x) / l * L, A[1] + up * L, A[2] + (q.z - n.z) / l * L]; if (mouth(B) || covered(B, k, .8, .3)) continue;
+      const c = cell(q.x, q.z).con, r: P3 = [-(B[2] - A[2]) / L * .16, 0, (B[0] - A[0]) / L * .16], h = (drop + 1.4) / 2, m: P3 = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + .5 - h, (A[2] + B[2]) / 2]; c.tint(base, .78).box(m, [(B[0] - A[0]) / 2, (B[1] - A[1]) / 2, (B[2] - A[2]) / 2], [0, h, 0], r, 'v'); rails.push(A[0], A[2], B[0], B[2], A[1], B[1], drop + .8);
+    }
     // edges: where no other road lies beside, there is a barrier
     const base3: Sect[] = []; for (let i = 0; i < S.length - 1; i++) { const n = Math.max(1, Math.ceil((S[i + 1].s - S[i].s) / 3)); for (let j = 0; j < n; j++) base3.push(j ? between(S, lerp(S[i].s, S[i + 1].s, j / n)) : S[i]); } base3.push(S[S.length - 1]);
     for (const g of [-1, 1]) {
@@ -95,6 +102,11 @@ export function roads(ways: Way[], x: Extra, o: { lift: number; pave: number; ba
       c.con.tint(base, .4); q4(c.con, a, b, w + .1, -th, -w - .1, -th); if (o.lift > .1) steps.push(a.x, a.z, b.x, b.z, a.y, b.y, w);
     }
     for (let s1 = Math.min(9, S[n - 1].s / 2); s1 < S[n - 1].s - 2; s1 += 18) { const q = between(S, s1); if (q.y - q.gl > 2.6 && q.gl > -2) { const c = cell(q.x, q.z).con, p = at(q, 0); c.tint(base, .8).column(ring(p, [q.rx, q.rz], .28, .28, 8), q.gl - .4, q.y - .5, undefined, 'none', .6); posts.push(p[0], p[2], .3, q.gl, q.y - .5); } }
+  }
+  // ---- railings round piers that are ground (the map's, not a deck of ours) and would let one walk off the edge
+  for (const { y, p } of PIERS) for (let k = 0; k < p.length - 1; k++) {
+    const [ax, az] = p[k], [bx, bz] = p[k + 1], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 2.4)), nx = -(bz - az) / l, nz = (bx - ax) / l, to = (j: number, h: number): P3 => [lerp(ax, bx, j / n), y + h, lerp(az, bz, j / n)]; rails.push(ax, az, bx, bz, y, y, 1);
+    for (let j = 0; j < n; j++) { const a = to(j, 0), c = cell(a[0], a[2]); c.con.tint(PAINT.silver, .95).beam(to(j, 1.1), to(j + 1, 1.1), .09, .05); for (const h of [.16, .34, .52, .7, .88]) c.con.tint(PAINT.silver2, .85).beam(to(j, h), to(j + 1, h), .022, .022); c.con.tint(PAINT.silver2, .9).beam(a, to(j, 1.1), .05, .07, [nx, 0, nz]); if (j === n - 1) c.con.beam(to(n, 0), to(n, 1.1), .05, .07, [nx, 0, nz]); }
   }
   const parts: Part[] = []; for (const c of cells.values()) for (const [s, n] of [[c.road, 'road'], [c.con, 'concrete'], [c.net, 'fence']] as const) { const p = s.done(n, 'cell'); if (p) parts.push(p); }
   return { parts, rails, posts, floors: steps };

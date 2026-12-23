@@ -9,6 +9,8 @@ Files: `src/features/furniture/` (`index.ts` puts things in place and picks deta
 
 **What comes from where.** Signals, stops, lamps, hydrants, benches, boxes, bins, bus stops, racks, cabinets, fountains: from the tiles. Added by x_furniture: 18,519 meters, 99 news racks, 9,072 wooden poles, 3,810 steel poles, 22,309 name blades, all wires. 2,224 posts away from the streets (`pipeline/x_lamps.py`, thing 5, model `parkLamp`): 879 where the street map knows a real lamp, the rest every 27 m along paths it calls lit; then run `node tools/night/lamps.mjs`. Bus lines on the flags are OpenStreetMap's `route_ref`; stops without it show their stop number or nothing.
 
+**The golden hydrant** at Church and 20th, the one that had water in 1906: `GOLDEN` in `index.ts` picks the hydrant of the tiles that stands there, model `goldHydrant`.
+
 **Tuning.** Distances for detail and shadows: `MODELS` in `index.ts`. Streets with trolley wires: `TROLLEY`; share of streets with wooden poles by district: `OVERHEAD`; blocks known to have them all the same: `WIRED`; which lamp where: "which lamp", all in x_furniture. Thickness of wires: `wires()` in `index.ts`. Brightness of lights: `material.ts`.
 Debugging: `scoot.features.find(f => f.name === 'furniture').stats` gives copies shown and ms of the last choice.
 

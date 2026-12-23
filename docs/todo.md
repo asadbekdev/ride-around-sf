@@ -4,7 +4,7 @@
 [x] 3190,-2266 and 24 more | parts of towers carry kind 9 (shed) with 100-212 m: 333 Bush, One Sansome, 345 California. Drawn right now by features/blocks | in s4: a part higher than 16 m is never a shed, needles under 12 m2 are left out | done
 [x] 3270,-2508 | 345 California: every part 84.7 m high, the tower is 204 m (table HIGH in features/blocks/build.ts mends it) | right heights in s4 | done: the table is in s4_buildings.py too
 [x] 2650,-1990 | Union Square: small buildings on the square are of kind shed and shop | kind civic for buildings on plazas | done
-[ ] -3237,-4033 | Lincoln Boulevard at Hoffman Street: a sliver of an underpass, one wall panel and a thin spike hang in the air (features/bridges, roads.ts) | leave out underpasses shorter than 6 m | open: the drawing is features/bridges; the land at both ends is level now
+[x] -3237,-4033 | Lincoln Boulevard at Hoffman Street: a sliver of an underpass, one wall panel and a thin spike hang in the air (features/bridges, roads.ts) | leave out underpasses shorter than 6 m | done: two real freeway decks of 11 m; wing walls close their ends (features/bridges, roads.ts)
 [x] 1688,-2907 | Hyde Street over the Broadway underpass: on both sides the land falls 1.5 to 2.5 m before the bridge deck begins (28 % over 6 m), cars and cable cars dip | land at street height (about 62.6 south, 60.8 north) right up to the deck | done with the last build
 [x] 2300,-2830 | along the three cable car lines 195 parked cars of the tiles stand in the way of the tracks (src/features/cars leaves them out with cablecar/clear.ts, but the collision data keeps them) | s5: no parked car nearer than 2.4 m to the middle of a `rail === 2` track | done, by tracks.json
 [x] 2650,-1990 | Union Square, the Music Concourse and a dozen more squares: the garage under them (`amenity=parking`, `parking=underground`) paints them as car parks (s3_ground.py; x_ground.py marks the cells as stone so that it does not show) | leave `parking=underground` and `rooftop` out of `service` | done
@@ -14,13 +14,13 @@
 [ ] 1259,-4543 | Aquatic Park, Municipal Pier: class plaza, but the land there is 5 to 9 m below the sea, so nobody can walk onto it | a deck or land at about 3 m | open
 [ ] -3662,-76 | Crossover Drive: the deck lies up to 1.8 m above the land beside it, with a pocket 20 m long between two decks (foot.ts does not let one in) | land up to the deck, or a rail | open
 [ ] 4150,-758 | 3rd Street Bridge: a crack without ground between the road's deck and the pavement (foot.ts and ride.ts step over it) | decks that touch | open
-[ ] Market Street, 10th to Steuart | private cars still drive there | features/cars/traffic.ts: on `Market Street` between x 1620 and 3630 only buses, taxis and robotaxis | open
-[ ] Valencia Street, 15th to 23rd | the bicycle lane runs between traffic and parked cars; since 2025 it is at the kerb | x_ground (paint), wheels, graph.kerb() and s5 together | open
-[ ] Dogpatch, Potrero, Folsom Street, Japantown | long side walls of corner houses and the upper floors beside lower neighbours are plain | features/houses, features/blocks: a few windows, vents or a painted wall | open
+[x] Market Street, 10th to Steuart | private cars still drive there | features/cars/traffic.ts: on `Market Street` between x 1620 and 3630 only buses, taxis and robotaxis | done: `CLOSED` and `shut` in traffic.ts
+[x] Valencia Street, 15th to 23rd | the bicycle lane runs between traffic and parked cars; since 2025 it is at the kerb | x_ground (paint), wheels, graph.kerb() and s5 together | done: pipeline/x_valencia.py, `kerbside()` in core/graph.ts, features/wheels; still missing: parklets, corner islands, the true width south of 19th
+[x] Dogpatch, Potrero, Folsom Street, Japantown | long side walls of corner houses and the upper floors beside lower neighbours are plain | features/houses, features/blocks: a few windows, vents or a painted wall | done: `bare()` in features/blocks, the same rules in features/houses; corrugated walls, towers and churches stay as they are
 [ ] whole city | crowns of trees in the shade are very dark; real leaves let light through | the leaf material (features/trees) | open
-[ ] whole city | the new clouds throw no shadows on the ground | features/light/clouds.ts has the cover per direction; project it along the sun | open
-[ ] 2980,1400 | US-101: a taxi stands sunk in the road | features/cars | open
-[ ] 4214,-2717 | Pier 14: people and camera can get under the deck | features/bridges, foot.ts | open
+[x] whole city | the new clouds throw no shadows on the ground | features/light/clouds.ts has the cover per direction; project it along the sun | done: features/light/cast.ts, on `high` and `mid`
+[x] 2980,1400 | US-101: a taxi stands sunk in the road | features/cars | done: the lanes follow the slope of the ground (x_freeway.py, features/freeway)
+[x] 4214,-2717 | Pier 14: people and camera can get under the deck | features/bridges, foot.ts | done: a railing all round, nobody gets off the edge
 [ ] Presidio, eastern tunnel | the tunnel has no mouth, the road just goes into the hill | features/bridges | open
 [ ] Sutro Baths, Cliff House | bushes and a path of the tile run over the platform; bits of pale concrete show under the terrace | x_parks / landmarks/cliffhouse.ts | open
 [ ] landmarks | shaders of landmarks far from the start are made while riding | `ctx.warm.early` | open

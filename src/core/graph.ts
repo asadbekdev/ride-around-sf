@@ -2,6 +2,8 @@
 import { loadPacked } from './pack';
 export interface Edge { id: number; a: number; b: number; pts: Float32Array; at: Float32Array; len: number; name: string; cls: string; oneway: boolean; bridge: boolean; tunnel: boolean; bike: 0 | 1 | 2; rail: 0 | 1 | 2; ride: boolean; lanes: number; wl: number; wr: number; walk: number; sa: number; sb: number; ya: number; yb: number; /** Decks: heights at equal steps from a to b. */ ys?: Float32Array }
 export interface Spot { edge: Edge; s: number; side: number; dist: number; x: number; z: number; dx: number; dz: number }
+/** Valencia Street from 15th to 23rd: the bicycle lane runs along the kerb, behind a buffer with posts and the parked cars (pipeline/x_valencia.py, which also puts the street's line in the middle). */
+export const kerbside = (e: Edge) => e.name === 'Valencia Street' && e.bike === 2 && e.pts[1] > 380 && e.pts[e.pts.length - 1] < 1812 && Math.abs(e.wl - e.wr) < .35 && e.wl > 7;
 export class Graph {
   edges: Edge[] = []; nx!: Float32Array; nz!: Float32Array; ctl!: Uint8Array; out: number[][] = []; private grid = new Map<number, number[]>(); private hood!: Uint8Array; private hm!: number[]; private hn!: string[];
   static async load(url: string) {
@@ -36,8 +38,8 @@ export class Graph {
   deck(x: number, z: number, y: number): { y: number; edge: Edge } | null { let r: { y: number; edge: Edge } | null = null; for (const k of this.around(x, z)) { const e = this.edges[k]; if (!e.bridge) continue; const s = this.on(e, x, z); if (s.dist > 20 || s.side > e.wr + 1.6 || -s.side > e.wl + 1.6) continue; if ((s.s < .01 || s.s > e.len - .01) && s.dist * s.dist - s.side * s.side > (this.out[s.s < 1 ? e.a : e.b].every(q => this.edges[q].bridge) ? 9 : .6)) continue; const h = this.level(e, s.s); if (h < y + 1.2 && h > (r?.y ?? -1e9)) r = { y: h, edge: e }; } return r; }
   /** Do cars stand along the kerb, on the right when riding that way? The same rule as in pipeline/s5_things.py. */
   kerb(e: Edge, way: 1 | -1): boolean { const spare = e.wl + e.wr - e.lanes * 3 - (e.bike ? 1.7 : 0) - (e.rail === 1 && e.lanes < 3 ? 3 : 0), room = (w: number) => e.oneway || w >= 3.9; return !e.bridge && e.ride && e.cls !== 'trunk' && e.cls !== 'busway' && room(way > 0 ? e.wr : e.wl) && spare >= (way > 0 || !room(e.wr) ? 1.9 : 3.8); }
-  /** A place in the right-hand lane of a street, s metres along it, clear of the cars at the kerb. way 1: as the edge runs, -1: against it. l: 1 in the lane .. 0 on the centre line. */
-  lane(e: Edge, s: number, way: 1 | -1 = 1, l = 1): { x: number; z: number; yaw: number } { const p = this.along(e, s), w = way > 0 ? e.wr : e.wl, o = Math.max(e.oneway && way > 0 ? (this.kerb(e, -1) ? 2.8 : 1) - e.wl : -.6, Math.min(w * .45, this.kerb(e, way) ? w - 2.8 : 9)) * way * l; return { x: p.x - p.dz * o, z: p.z + p.dx * o, yaw: Math.atan2(p.dx * way, -p.dz * way) }; }
+  /** A place in the right-hand lane of a street, s metres along it, clear of the cars at the kerb. way 1: as the edge runs, -1: against it. l: 1 in the lane .. 0 on the centre line. Where the bicycle lane is at the kerb, 1 is in it and less than 1 left of the parked cars. */
+  lane(e: Edge, s: number, way: 1 | -1 = 1, l = 1): { x: number; z: number; yaw: number } { const p = this.along(e, s), w = way > 0 ? e.wr : e.wl, o = kerbside(e) ? (l === 1 ? w - .85 : (w - 4.8) * l) * way : Math.max(e.oneway && way > 0 ? (this.kerb(e, -1) ? 2.8 : 1) - e.wl : -.6, Math.min(w * .45, this.kerb(e, way) ? w - 2.8 : 9)) * way * l; return { x: p.x - p.dz * o, z: p.z + p.dx * o, yaw: Math.atan2(p.dx * way, -p.dz * way) }; }
   /** Name of the street that crosses next to a place on it. */
   cross(s: Spot) { let best = '', d = 1e9; for (const [n, dist] of [[s.edge.a, s.s], [s.edge.b, s.edge.len - s.s]] as const) for (const k of this.out[n]) { const o = this.edges[k]; if (o.name && o.name !== s.edge.name && dist < d) { d = dist; best = o.name; } } return best; }
 }

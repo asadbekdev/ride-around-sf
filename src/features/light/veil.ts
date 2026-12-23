@@ -52,6 +52,7 @@ export class Veil {
     });
     return out;
   });
+  /** Share of the direct sun that gets through the heaps of cloud (cast.ts), when there are any. Set before the first material is made. Apart from `sunIn`, for water under Karl mirrors him, water in the shade of a cloud still mirrors the blue sky. */ cast: ((p: any) => any) | null = null;
   /** Share of the direct sun that gets through Karl to a point. */
   sunIn = Fn(([p]: any[]) => { const w = this.where(p.xz).toVar(), out = float(1).toVar(); If(w.x.greaterThan(.004).and(this.thick.greaterThan(0)), () => { const n = texture(this.grain, p.xz.sub(this.drift).add(this.keyDir.xz.mul(150)).div(3400)).level(0).r, d = w.y.add(n.sub(.5).mul(170)).sub(p.y).max(0).div(this.keyDir.y.max(.2)), s = w.x.mul(.75).add(.25).mul(smoothstep(-.08, .42, w.x.add(n.sub(.5).mul(.75)).mul(min(w.x.mul(9), 1)))); out.assign(exp(d.mul(s).mul(TUNE.karl * .55).mul(this.thick).negate())); }); return out; });
   /** scene.fogNode */

@@ -5,12 +5,14 @@ export type RGB = [number, number, number];
 export interface Run { x: number[]; z: number[]; s: number[]; nx: number[]; nz: number[]; L: number; face: number; cover: number; cu?: number[] }
 export interface Ring { x: number[]; z: number[]; nx: number[]; nz: number[]; l: number[]; face: number[]; cover: number[]; n: number }
 let cap = 1 << 16, P = new Float32Array(cap * 3), N = new Int8Array(cap * 4), C = new Float32Array(cap * 2), K = new Uint32Array(cap * 4), TR = new Uint32Array(cap), I = new Uint32Array(cap * 2), v = 0, i = 0;
-let kd = 0, kw = 0, ks = 0, kc = 0, kt = 0, sty = 0, seed = 0, sky = 0, pane = 0; const byte = (a: number) => a < 0 ? 0 : a > 255 ? 255 : a | 0;
+let kd = 0, kw = 0, ks = 0, kc = 0, kt = 0, sty = 0, seed = 0, sky = 0, pane = 0, odd = 0; const byte = (a: number) => a < 0 ? 0 : a > 255 ? 255 : a | 0;
 export const begin = () => { v = i = 0; }, verts = () => v;
 export function finish(): Mesh { return { attrs: { position: { array: P.slice(0, v * 3), size: 3 }, normal: { array: N.slice(0, v * 4), size: 4, norm: true }, cell: { array: C.slice(0, v * 2), size: 2 }, pk: { array: K.slice(0, v * 4), size: 4 }, trim: { array: new Uint8Array(TR.slice(0, v).buffer), size: 4, norm: true } }, index: I.slice(0, i) }; }
 function grow() { cap *= 2; const g = <A extends Float32Array | Int8Array | Uint32Array>(a: A): A => { const b = new (a.constructor as any)(a.length * 2); b.set(a); return b; }; P = g(P); N = g(N) as any; C = g(C); K = g(K); TR = g(TR); I = g(I); }
-export const setSeed = (s: number, skyline: number) => { seed = byte(s * 255); sky = byte(skyline / 2); ks = sty | seed << 8 | sky << 16; };
-export const style = (n: StyleName) => { sty = ID[n]; ks = sty | seed << 8 | sky << 16; };
+export const setSeed = (s: number, skyline: number) => { seed = byte(s * 255); sky = byte(skyline / 2); ks = sty | seed << 8 | sky << 16 | odd << 24; };
+export const style = (n: StyleName) => { sty = ID[n]; ks = sty | seed << 8 | sky << 16 | odd << 24; };
+/** From now on walls with a few odd things on them, in cells the shader picks by this number (1..255); 0 = no more of that. */
+export const oddly = (n: number) => { odd = n; ks = sty | seed << 8 | sky << 16 | odd << 24; };
 export const colour = (c: RGB) => { kc = (byte(c[0]) | byte(c[1]) << 8 | byte(c[2]) << 16) >>> 0; }, trim = (c: RGB) => { kt = (byte(c[0]) | byte(c[1]) << 8 | byte(c[2]) << 16 | 255 - pane << 24) >>> 0; };
 /** Colour of the glass from now on: 0 = the style's own, else a number of GLASS (styles.ts). */
 export const tint = (n: number) => { pane = n; kt = (kt & 0xffffff | 255 - n << 24) >>> 0; };

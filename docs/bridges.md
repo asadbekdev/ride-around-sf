@@ -8,6 +8,7 @@
   - `chain.ts` edges strung together; `shape.ts` the mesh builder, `PAINT` colours, `join()` (pieces near by, one draw from afar, same buffers)
 - `mat.ts` materials: road markings from `lane` (code: lanes + 16 yellow left + 32 yellow right + 64 asphalt + 128 two-way + 256 lamp pools), steel, concrete, ropes at least a pixel wide, tower floodlight. `glow.ts`: every night light in one draw.
 - Phones draw fences and ropes once, not back and front (`forceSinglePass`): same picture, half the draws.
+- `PIERS` in `roads.ts`: Pier 14 is ground, not a deck; its railing is drawn and closed here. Where a freeway deck ends in the open over a street that passes below (Lincoln Boulevard), wing walls run back into the bank on both sides, closed as well.
 - `guard.ts`: nobody rides off a deck. Rails (x0 z0 x1 z1 y0 y1 depth) and posts sit in a grid; the 5 nearest become `world.moving` solids each step (1 us).
 - `index.ts`: lods. Golden Gate: truss 420 m, tower 2600 m, thin parts 2200 m (+ their radius); real pickets follow the eye.
 - `taken.json`: buildings and landmarks drawn here.

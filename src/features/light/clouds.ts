@@ -3,10 +3,10 @@
 import * as THREE from 'three/webgpu'; import * as TSL from 'three/tsl'; import type { Veil } from './veil'; import { uniform } from '../../core/uniform';
 const { Fn, If, Loop, Break, float, int, vec2, vec3, vec4, uv, texture, texture3D, dot, exp, max, min, mix, clamp, smoothstep, sqrt, sin, cos, atan, fract, length, normalize, pow, screenCoordinate, positionLocal, varying } = TSL as any;
 /** Metres: foot and top of the layer, the height at which it is moved along; cover: more = more sky covered; size of the heaps, of their edges; thick: light lost per metre; far: where they end. rows of the picture painted in one frame. */
-export const SKY = { foot: 1350, top: 2650, mid: 1750, cover: .025, wide: 6100, fine: 1250, thick: .055, far: 52000, /** How bright sunlight and skylight come back. */ sun: 2.6, sky: .3 }; const R = 6.36e6;
+export const SKY = { foot: 1350, top: 2650, mid: 1750, cover: .025, wide: 6100, fine: 1250, thick: .055, far: 52000, /** How bright sunlight and skylight come back. */ sun: 2.6, sky: .3, /** Which piece of the endless field of clouds hangs over the city when the page opens: here a shadow lies over a sixth of the streets between the bay and Twin Peaks at any time of the first day, and the first street is in the sun. */ from: [90000, 9000] }; const R = 6.36e6;
 const SIZE = { high: [3072, 768, 72], mid: [2048, 512, 48] } as Record<string, number[]>;
 export class Clouds {
-  private sheets: THREE.RenderTarget[]; private maps: any[]; private vol!: THREE.Data3DTexture; private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private W: number; private H: number; private steps: number;
+  private sheets: THREE.RenderTarget[]; private maps: any[]; /** The noise in space, once the worker has it. */ vol?: THREE.Data3DTexture; private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private W: number; private H: number; private steps: number;
   /** Which sheet is painted now; rows done; how many whole pictures there are. */ private to = 0; private row = 0; done = 0; private strip = uniform(new THREE.Vector2()); private off = uniform(new THREE.Vector2()); private key = uniform(new THREE.Vector3(0, 1, 0)); private tick = uniform(0);
   /** Offsets of the two pictures shown, against now; how far from the older to the newer. */ private from = [0, 1].map(() => new THREE.Vector2()); private shift = [0, 1].map(() => uniform(new THREE.Vector2())); private blend = uniform(0); private show = uniform(0); private seen = [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()]; cover = uniform(SKY.cover);
   /** Told when the first picture is there. */ ready: (() => void) | null = null;
@@ -19,9 +19,11 @@ export class Clouds {
   }
   /** Metres along a ray that rises by y to the height h over the round earth. */ private at = (y: any, h: number) => float(2 * h).div(y.add(sqrt(y.mul(y).add(2 * h / R))));
   /** How much cloud belongs over a place: 0 none .. 1 tall heaps. */
-  private where = (p: any) => { const G = this.v.grain, big = texture(G, p.div(74000).add(vec2(.61, .27))).level(0).r, mid = texture(G, p.div(21000).add(vec2(.13, .44))).level(0).r; return smoothstep(.5, .86, big.mul(.55).add(mid.mul(.45)).add(this.cover)); };
+  where = (p: any) => { const G = this.v.grain, big = texture(G, p.div(74000).add(vec2(.61, .27))).level(0).r, mid = texture(G, p.div(21000).add(vec2(.13, .44))).level(0).r; return smoothstep(.5, .86, big.mul(.55).add(mid.mul(.45)).add(this.cover)); };
+  /** How thick the cloud is at p, h: its height in the layer 0 .. 1, c: what `where` says. */
+  body = (p: any, h: any, c: any) => { const V = this.vol!, n = texture3D(V, p.div(SKY.wide)).level(0).r.mul(.7).add(texture3D(V, p.div(SKY.wide * .37).add(.31)).level(0).r.mul(.3)), tall = mix(.38, 1, c), form = smoothstep(0, .07, h).mul(smoothstep(1, .3, h.div(tall))); return clamp(n.mul(form).sub(float(1).sub(c.mul(.62).add(.16))).div(c.mul(.62).add(.16).max(.05)), 0, 1); };
   private march(q: any) {
-    const V = this.vol, K = this.key, body = (p: any, h: any, c: any) => { const n = texture3D(V, p.div(SKY.wide)).level(0).r.mul(.7).add(texture3D(V, p.div(SKY.wide * .37).add(.31)).level(0).r.mul(.3)), tall = mix(.38, 1, c), form = smoothstep(0, .07, h).mul(smoothstep(1, .3, h.div(tall))); return clamp(n.mul(form).sub(float(1).sub(c.mul(.62).add(.16))).div(c.mul(.62).add(.16).max(.05)), 0, 1); };
+    const V = this.vol!, K = this.key, body = this.body;
     return Fn(() => {
       const a = q.x.sub(.5).mul(Math.PI * 2), y = q.y.mul(q.y).max(.0008).toVar(), c = sqrt(y.mul(y).oneMinus().max(0)), d = vec3(sin(a).mul(c), y, cos(a).mul(c).negate()).toVar(), t0 = this.at(y, SKY.foot).toVar(), t1 = min(this.at(y, SKY.top), SKY.far).toVar();
       const S = float(0).toVar(), A = float(0).toVar(), T = float(1).toVar(), D = float(0).toVar(), W = float(0).toVar();
